@@ -6,19 +6,21 @@ export function filteredPoint(previous,point,level=1){
 }
 // Recognize near-straight paths, in display pixels; preserve intentional bends and loops.
 export function isStraightPath(points,scale=1){
- if(points.length<2)return false;
+ if(points.length<2||!(scale>0))return false;
+ // Ignore oversampled tiny tremor, but retain substantial bends and backtracking.
  const a=points[0],b=points[points.length-1],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
- if(len*scale<22)return false;
- const tolerance=Math.max(3.5/scale,len*.085);
- let travel=0,prev=0;
+ if(len*scale<15)return false;
+ const tolerance=Math.max(5/scale,len*.11),step=3/scale;
+ let previous=a,furthest=0,sum=0,count=0;
  for(let i=1;i<points.length;i++){
-  const p=points[i],q=points[i-1];travel+=Math.hypot(p.x-q.x,p.y-q.y);
+  const p=points[i];if(i<points.length-1&&Math.hypot(p.x-previous.x,p.y-previous.y)<step)continue;
+  previous=p;
   const along=((p.x-a.x)*dx+(p.y-a.y)*dy)/len;
   const perpendicular=Math.abs((p.x-a.x)*dy-(p.y-a.y)*dx)/len;
-  if(perpendicular>tolerance||along<-tolerance||along>len+tolerance||along<prev-tolerance*1.5)return false;
-  prev=Math.max(prev,along);
+  if(perpendicular>tolerance*1.65||along<-tolerance||along>len+tolerance||along<furthest-Math.max(8/scale,len*.14))return false;
+  furthest=Math.max(furthest,along);sum+=perpendicular*perpendicular;count++;
  }
- return travel<=len*1.45;
+ return count>0&&Math.sqrt(sum/count)<=tolerance*.85;
 }
 const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 export class TraceEngine{
