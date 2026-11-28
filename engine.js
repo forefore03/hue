@@ -98,12 +98,25 @@ export class ColoringEngine {
     if(prev===color)return false;
     if(record)this.record({id,color:prev,nextColor:color});
     if(color==='#ffffff')this.colors.delete(id);else this.colors.set(id,color);
-    const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
-    const d=this.layer.data;
-    for(const pixel of this.members(id)){
-      const p=pixel*4;d[p]=rgb[0];d[p+1]=rgb[1];d[p+2]=rgb[2];
+    const d=this.layer.data,hex=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
+    if(typeof color==='string'){
+      const rgb=hex(color);
+      for(const pixel of this.members(id)){const p=pixel*4;d[p]=rgb[0];d[p+1]=rgb[1];d[p+2]=rgb[2];}
+    }else{
+      const a=hex(color.a),b=hex(color.b),n=color.dx*color.dx+color.dy*color.dy;
+      for(const pixel of this.members(id)){
+        const x=pixel%this.w+.5,y=Math.floor(pixel/this.w)+.5,t=Math.max(0,Math.min(1,((x-color.x)*color.dx+(y-color.y)*color.dy)/n)),p=pixel*4;
+        for(let k=0;k<3;k++)d[p+k]=Math.round(a[k]+(b[k]-a[k])*t);
+      }
     }
     this.render();return true;
+  }
+  setGradient(id,a,b,start,end){
+    if(!id||id>this.regionCount||this.stroke||!/^#[0-9a-f]{6}$/i.test(a)||!/^#[0-9a-f]{6}$/i.test(b))return false;
+    const dx=end.x-start.x,dy=end.y-start.y;
+    if(!Number.isFinite(dx)||!Number.isFinite(dy)||Math.hypot(dx,dy)<.5)return false;
+    if(a===b)return this.setColor(id,a);
+    return this.setColor(id,{kind:'linear',a,b,x:start.x,y:start.y,dx,dy});
   }
   members(id){
     return this.overrides.get(id)||this.pixels.subarray(this.offsets[id],this.offsets[id+1]);
