@@ -375,7 +375,7 @@ for(let j=0;j<3;j++){s+=rect(x+12+j*84,top+9,76,12);}
 s+=path('M60 105 Q80 68 115 94 Q147 40 189 94 Q240 83 250 120 H45 Q44 108 60 105 Z');
 s+=path('M830 94 Q856 55 894 89 Q925 41 971 89 Q1012 79 1030 109 H810 Q810 96 830 94 Z');
 s+='</g></svg>';return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);}
-$('sample').onclick=async()=>{closeMenus();if(loading||switching)return;switching=true;try{if(await beforeSwitch())await load(sampleSvg(),'예제 도안');}finally{switching=false;}};
+$('sample').onclick=async()=>{closeMenus();if(loading||switching)return;switching=true;try{if(await beforeSwitch()){const url=new URL('./sample.png',location.href).href;try{await decode(url);}catch(e){await load(sampleSvg(),'건물 예제 도안');return;}await load(url,'할로윈 친구들');}}finally{switching=false;}};
 
 $('undo').onclick=()=>{if(ready&&!loading&&!switching&&strokePointer===null){if(pickMode)setPick(false);if(engine.undo())changed();status();}};
 $('redo').onclick=()=>{if(ready&&!loading&&!switching&&strokePointer===null){if(pickMode)setPick(false);if(engine.redo())changed();status();}};
