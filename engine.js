@@ -5,9 +5,10 @@ export class ColoringEngine {
     this.source=document.createElement('canvas');
     this.paint=document.createElement('canvas');
     this.effects=document.createElement('canvas');
-    this.colors=new Map(); this.history=[];this.redoHistory=[];
+    this.colors=new Map(); this.history=[];this.redoHistory=[];this.referencePixels=null;
   }
   load(image) {
+    this.referencePixels=null;
     const scale=Math.min(1,1800/Math.max(image.naturalWidth||image.width,image.naturalHeight||image.height));
     const w=Math.max(1,Math.round((image.naturalWidth||image.width)*scale));
     const h=Math.max(1,Math.round((image.naturalHeight||image.height)*scale));
@@ -68,6 +69,7 @@ export class ColoringEngine {
       fill:this.layer.data.slice(),effects:this.effectData.data.slice(),colors:Array.from(this.colors.entries()),regionCount:this.regionCount};
   }
   restore(s){
+    this.referencePixels=null;
     const {w,h}=s,n=w*h;
     if(s.version!==1||!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>1800||h>1800||s.gray.length!==n||s.labels.length!==n||s.fill.length!==n*4||s.effects.length!==n*4||!Number.isInteger(s.regionCount)||s.regionCount<0||s.regionCount>n)throw Error('Invalid project');
     this.w=w;this.h=h;this.gray=new Uint8Array(s.gray);this.labels=new Int32Array(s.labels);
@@ -92,14 +94,17 @@ export class ColoringEngine {
     if(x<0||y<0||x>=this.w||y>=this.h)return 0;
     return this.labels[y*this.w+x];
   }
+  setReferencePixels(data){if(!data||data.length!==this.w*this.h*4)throw Error('Reference photo size mismatch');this.referencePixels=data;}
   setColor(id,color,record=true){
-    if(!id||id>this.regionCount)return false;
+    if(!id||id>this.regionCount||(color==='@photo'&&!this.referencePixels))return false;
     const prev=this.colors.get(id)||'#ffffff';
     if(prev===color)return false;
     if(record)this.record({id,color:prev,nextColor:color});
     if(color==='#ffffff')this.colors.delete(id);else this.colors.set(id,color);
     const d=this.layer.data,hex=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
-    if(typeof color==='string'){
+    if(color==='@photo'){
+      const src=this.referencePixels;for(const pixel of this.members(id)){const p=pixel*4;d[p]=src[p];d[p+1]=src[p+1];d[p+2]=src[p+2];}
+    }else if(typeof color==='string'){
       const rgb=hex(color);
       for(const pixel of this.members(id)){const p=pixel*4;d[p]=rgb[0];d[p+1]=rgb[1];d[p+2]=rgb[2];}
     }else{
@@ -196,18 +201,20 @@ export class ColoringEngine {
     if(!s.before.has(p))s.before.set(p,(d[i]|d[i+1]<<8|d[i+2]<<16|d[i+3]<<24)>>>0);
     d[i+3]=next;if(!next)d[i]=d[i+1]=d[i+2]=0;this.markDirty(s,x,y);
   }
-  resetRegion(id){
-    if(!id||id>this.regionCount||this.stroke)return false;
+  resetRegion(id){return this.replaceRegion(id,'#ffffff');}
+  photoRegion(id){return this.replaceRegion(id,'@photo');}
+  replaceRegion(id,nextColor){
+    if(!id||id>this.regionCount||this.stroke||(nextColor==='@photo'&&!this.referencePixels))return false;
     const color=this.colors.get(id)||'#ffffff',before=new Map(),d=this.effectData.data;
     for(const p of this.members(id)){
       const i=p*4;if(!d[i+3])continue;
       before.set(p,(d[i]|d[i+1]<<8|d[i+2]<<16|d[i+3]<<24)>>>0);
       d[i]=d[i+1]=d[i+2]=d[i+3]=0;
     }
-    if(color==='#ffffff'&&!before.size)return false;
+    if(color===nextColor&&!before.size)return false;
     this.effects.getContext('2d').putImageData(this.effectData,0,0);
-    this.setColor(id,'#ffffff',false);this.render();
-    this.record({type:'reset',id,color,before});return true;
+    this.setColor(id,nextColor,false);this.render();
+    this.record({type:'reset',id,color,nextColor,before});return true;
   }
   // Deterministic paper tooth: stable across strokes, zoom and canvas rotation.
   paperGrain(x,y){
@@ -305,7 +312,7 @@ export class ColoringEngine {
     if(last.type==='brush'){
       this.restoreEffect(last.after);delete last.after;
     }else if(last.type==='reset'){
-      this.setColor(last.id,'#ffffff',false);this.restoreEffect(new Map(Array.from(last.before.keys(),p=>[p,0])));
+      this.setColor(last.id,last.nextColor??'#ffffff',false);this.restoreEffect(new Map(Array.from(last.before.keys(),p=>[p,0])));
     }else if(last.type==='split'){
       for(let i=0;i<last.ids.length;i++){
         const id=last.ids[i],members=last.groups[i];this.overrides.set(id,members);
