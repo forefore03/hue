@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f5f3ef"><title>hue. — Color your moments.</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3ef;color:#242424;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}header{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid #dedbd5;gap:10px}h1{font-size:32px;letter-spacing:-2px;margin:0}h1 span{color:#dd7850}small{color:#73716d}button,.btn{background:#fff;border:1px solid #d6d3ce;border-radius:9px;padding:10px 13px;font:inherit;color:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}button:disabled{opacity:.45}main{display:flex;height:calc(100dvh - 72px);min-height:320px}aside{width:86px;flex-shrink:0;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:10px;overflow:auto;border-right:1px solid #dedbd5}.swatches{display:grid;grid-template-columns:repeat(2,32px);gap:7px}.swatch{width:32px;height:32px;padding:0;border-radius:50%;border:1px solid #aaa6}.swatch.on{outline:2px solid #333;outline-offset:2px}input[type=color]{width:60px;height:38px;background:none;border:0;padding:0}section{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}.toolbar{padding:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}.toolbar label{display:flex;gap:5px;align-items:center;font-size:13px}.toolbar select{font:inherit;padding:7px;background:white;border:1px solid #ccc;border-radius:8px}.stage{flex:1;overflow:auto;padding:12px;text-align:center;background:#e5e2dc;overscroll-behavior:contain}.stage canvas{background:white;display:block;margin:auto;box-shadow:0 2px 10px #0002;cursor:crosshair;touch-action:manipulation}footer{padding:7px 12px;color:#666;font-size:13px;line-height:1.4}#file{display:none}@media(max-width:600px){header{padding:8px}header small{display:none}main{height:calc(100dvh - 60px)}aside{width:76px;padding:8px 4px}.swatches{grid-template-columns:repeat(2,28px)}.swatch{width:28px;height:28px}.toolbar{gap:5px}.toolbar button{padding:7px;font-size:13px}}
+</style></head><body>
+<header><div><h1>hue<span>.</span> <small style="font-size:12px;letter-spacing:0;font-weight:400">v0.1</small></h1><small>Color your moments.</small></div><div><label class="btn" for="file">도안 불러오기</label> <button id="sample">예제</button><input id="file" type="file" accept="image/png,image/jpeg,image/webp"></div></header>
+<main><aside><small>색상</small><div class="swatches" id="palette"></div><input type="color" id="custom" value="#b86c55" aria-label="직접 색상 선택"><small>직접 선택</small></aside>
+<section><div class="toolbar"><button id="undo">↶ 취소</button><button id="zoom">확대 1×</button><label>선 인식<select id="threshold"><option value="130">약</option><option value="165" selected>보통</option><option value="210">강</option></select></label><label>틈 보정<select id="gap"><option value="0">없음</option><option value="1">약</option><option value="2">강</option></select></label><button id="reanalyze">다시 분석</button></div><div class="stage" id="stage"><canvas id="canvas" aria-label="채색 도안"></canvas></div><footer id="status" role="status">도안 준비 중…</footer></section></main>
+<script type="module">
+import {ColoringEngine} from './engine.js';
+const $=id=>document.getElementById(id);
+const engine=new ColoringEngine($('canvas'));
+const palette=['#b86c55','#e39b7e','#bfa66a','#efd69b','#798b61','#adc294','#426d70','#86b1bb','#5578a1','#a5bfda','#907a9e','#c5aed5','#775e4c','#c7b39c','#454545','#ffffff'];
+let selected=palette[0],zoom=1,ready=false,loading=false;
+function selectColor(c){selected=c;$('custom').value=c;for(const b of $('palette').children)b.classList.toggle('on',b.dataset.color===c);}
+for(const c of palette){const b=document.createElement('button');b.className='swatch';b.style.background=c;b.dataset.color=c;b.title=c;b.setAttribute('aria-label',c);b.onclick=()=>selectColor(c);$('palette').append(b);}
+$('custom').oninput=e=>selectColor(e.target.value);selectColor(selected);
+function status(extra=''){ $('status').textContent=engine.regionCount+'개 영역 · '+engine.w+'×'+engine.h+' · '+engine.colors.size+'개 채색'+(extra?' · '+extra:'');$('undo').disabled=!engine.history.length;}
+function fit(){if(!ready)return;const stage=$('stage'),w=Math.max(1,stage.clientWidth-24),h=Math.max(1,stage.clientHeight-24),scale=Math.min(w/engine.w,h/engine.h);$('canvas').style.width=Math.round(engine.w*scale*zoom)+'px';$('canvas').style.height=Math.round(engine.h*scale*zoom)+'px';}
+function analyze(){engine.analyze(Number($('threshold').value),Number($('gap').value));status();}
+function decode(src){return new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=src;});}
+async function load(src){if(loading)return;loading=true;$('status').textContent='도안 영역 분석 중…';try{const img=await decode(src);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));engine.load(img);analyze();ready=true;zoom=1;$('zoom').textContent='확대 1×';fit();}catch(e){$('status').textContent='도안을 읽지 못했습니다. JPG 또는 PNG를 확인해 주세요.';console.error(e);}finally{loading=false;}}
+function confirmReplace(){return !ready||!engine.colors.size||confirm('현재 채색한 내용은 저장되지 않습니다. 계속할까요?');}
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||loading||!confirmReplace())return;const url=URL.createObjectURL(f);try{await load(url);}finally{URL.revokeObjectURL(url);}};
+function sampleSvg(){
+let s='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900"><rect width="1200" height="900" fill="white"/><g fill="white" stroke="#111" stroke-width="3" stroke-linejoin="round">';
+const rect=(x,y,w,h)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"/>';
+const path=d=>'<path d="'+d+'"/>';
+s+=rect(0,0,1200,900)+rect(0,690,1200,210);
+for(let x=0;x<1200;x+=100)s+=path('M'+x+' 690 L'+(600+(x-600)*1.8)+' 900');
+for(const y of [735,795,870])s+=path('M0 '+y+'H1200');
+for(let i=0;i<4;i++){const x=35+i*290,top=[265,175,235,305][i],w=270;
+s+=rect(x,top,w,690-top)+path('M'+(x-10)+' '+top+' L'+(x+w/2)+' '+(top-130)+' L'+(x+w+10)+' '+top+' Z');
+for(let row=0;row<2;row++){const y=top-21-row*24,half=(y-(top-130))*1.08; if(half>10)s+=path('M'+(x+w/2-half)+' '+y+' H'+(x+w/2+half));}
+for(let y=top+35;y+100<650;y+=120){for(let j=0;j<3;j++){const a=x+22+j*82;s+=rect(a,y,62,82)+rect(a+7,y+7,48,68)+path('M'+(a+31)+' '+(y+7)+'v68M'+(a+7)+' '+(y+41)+'h48');}}
+s+=rect(x+105,595,60,95)+rect(x+115,605,40,34)+rect(x+115,648,40,32);
+for(let j=0;j<3;j++){s+=rect(x+12+j*84,top+9,76,12);}
+}
+s+=path('M60 105 Q80 68 115 94 Q147 40 189 94 Q240 83 250 120 H45 Q44 108 60 105 Z');
+s+=path('M830 94 Q856 55 894 89 Q925 41 971 89 Q1012 79 1030 109 H810 Q810 96 830 94 Z');
+s+='</g></svg>';return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);}
+$('sample').onclick=()=>{if(!loading&&confirmReplace())load(sampleSvg());};
+$('canvas').addEventListener('click',e=>{if(!ready||loading)return;const r=$('canvas').getBoundingClientRect(),id=engine.regionAt((e.clientX-r.left)*engine.w/r.width,(e.clientY-r.top)*engine.h/r.height);if(!id){status('선 위입니다. 빈 영역을 터치하세요.');return;}engine.setColor(id,selected);status();});
+$('undo').onclick=()=>{if(ready&&!loading){engine.undo();status();}};
+$('reanalyze').onclick=()=>{if(!ready||loading||!confirmReplace())return;analyze();};
+$('zoom').onclick=()=>{if(!ready)return;zoom=zoom===1?2:zoom===2?3:1;$('zoom').textContent='확대 '+zoom+'×';fit();};
+window.addEventListener('resize',fit);new ResizeObserver(fit).observe($('stage'));load(sampleSvg());
+</script></body></html>
