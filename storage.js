@@ -37,3 +37,15 @@ export async function deleteProject(id){
  meta.put(true,'initialized');await done;
 }
 export async function wasInitialized(){const db=await open();return Boolean(await request(db.transaction('meta').objectStore('meta').get('initialized')));}
+
+// Single in-flight transfer slot; the saved tracing document is never modified.
+// New sends replace only the pending copy, not any saved coloring project.
+export async function stageTraceTransfer(p){
+ const db=await open(),tx=db.transaction('meta','readwrite'),done=complete(tx);tx.objectStore('meta').put(p,'trace-transfer');await done;
+}
+export async function getTraceTransfer(id){
+ const db=await open(),p=await request(db.transaction('meta').objectStore('meta').get('trace-transfer'));return p?.id===id?p:null;
+}
+export async function finishTraceTransfer(id){
+ const db=await open(),tx=db.transaction('meta','readwrite'),done=complete(tx),s=tx.objectStore('meta'),r=s.get('trace-transfer');r.onsuccess=()=>{if(r.result?.id===id)s.delete('trace-transfer');};await done;
+}
