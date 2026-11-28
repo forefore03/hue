@@ -185,19 +185,33 @@ footer{color:var(--muted);font-size:12px;padding:3px 10px}
 #save-feedback svg{width:18px;height:18px;color:#61866a;flex:none}
 #save-feedback.error svg{color:#b34d38}
 @media(prefers-reduced-motion:reduce){#save.saving>svg{animation:none}}
+
+/* Color reuse, without enlarging the palette rail or adding a toolbar row. */
+#pick-color{width:44px;min-height:40px;flex:none;padding:0;background:transparent;border:0;border-radius:8px;color:var(--ink)}
+#pick-color svg{width:19px;height:19px}
+#pick-color[aria-pressed=true]{color:var(--accent);background:var(--menu-selection)}
+.stage.picking canvas{cursor:crosshair}
+#recent-section{border-top:1px solid var(--menu-stroke);margin:5px 0 0;padding:6px 7px 0}
+#recent-section[hidden]{display:none}
+#recent-section .recent-label{color:var(--muted);font-size:14px}
+#recent-colors{display:grid;grid-template-columns:repeat(5,1fr);gap:0}
+#color-panel #recent-colors .recent-dot{height:38px;width:100%;min-width:0;border:0;padding:0;background:transparent}
+.recent-dot::after{content:'';display:block;width:21px;height:21px;border-radius:50%;background:var(--color);box-shadow:0 0 0 1px #0003}
+@media(max-width:430px){.tool{width:30px}header h1 small{display:none!important}}
 </style></head><body><div id="splash" aria-hidden="true"><div class="splash-logo">hue<span>.</span></div><div class="splash-tag">Color your moments.</div></div>
-<header><h1>hue<span>.</span> <small>v0.2.5</small></h1><div class="top-tools"><button class="tool" id="gallery" title="나의 작품" aria-label="나의 작품" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg></button><button class="tool" id="import" title="새 도안" aria-label="새 도안" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="tool" id="undo" title="실행 취소" aria-label="실행 취소" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 14-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-4"/></svg></button><button class="tool" id="brush-menu" title="브러시 선택" aria-label="브러시 선택" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 3 10 10-7 7a2 2 0 0 1-3 0l-5-5a2 2 0 0 1 0-3l7-7m-6 8h14M20 14s-3 3.5-3 5a3 3 0 0 0 6 0c0-1.5-3-5-3-5Z"/></svg></button><button class="tool" id="split" title="영역 나누기" aria-label="영역 나누기" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 12 12M8 16l12-12"/></svg></button><button class="tool" id="zoom" title="화면 맞춤" aria-label="화면 맞춤" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg></button><button class="tool" id="save" title="작품 저장" aria-label="작품 저장" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h12l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/></svg><svg class="save-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button><button class="tool" id="more" title="더보기" aria-label="더보기" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button></div><input id="file" type="file" accept="image/png,image/jpeg,image/webp"></header>
-<main><aside id="color-rail" aria-label="색상 팔레트"><button id="current-color" aria-label="선택 색상 조정" aria-expanded="false"></button><div class="swatches" id="palette"></div></aside><section><div class="stage" id="stage"><canvas id="canvas" aria-label="채색 도안" hidden></canvas><div id="empty-stage"><button id="empty-import"><svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 도안 불러오기</button></div><svg id="cut-preview" aria-hidden="true"><line id="cut-line" stroke="#e77935" stroke-width="2.5" stroke-dasharray="5 3" stroke-linecap="round" visibility="hidden"/></svg></div><footer id="status" role="status">도안 준비 중…</footer></section></main><div id="color-shade" hidden></div><div id="color-panel" role="dialog" aria-label="색상 조정" hidden><div class="mix-head"><div id="mix-preview"></div><span id="mix-hex"></span><button id="mix-close">완료</button></div><label class="mix-label" for="mix-s">채도 <span id="value-s"></span></label><input class="mix-range" type="range" id="mix-s" min="0" max="100" step="1"><label class="mix-label" for="mix-l">밝기 <span id="value-l"></span></label><input class="mix-range" type="range" id="mix-l" min="0" max="100" step="1"></div>
+<header><h1>hue<span>.</span> <small>v0.2.6</small></h1><div class="top-tools"><button class="tool" id="gallery" title="나의 작품" aria-label="나의 작품" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg></button><button class="tool" id="import" title="새 도안" aria-label="새 도안" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="tool" id="undo" title="실행 취소" aria-label="실행 취소" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 14-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-4"/></svg></button><button class="tool" id="redo" title="다시 실행" aria-label="다시 실행" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h4"/></svg></button><button class="tool" id="brush-menu" title="브러시 선택" aria-label="브러시 선택" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 3 10 10-7 7a2 2 0 0 1-3 0l-5-5a2 2 0 0 1 0-3l7-7m-6 8h14M20 14s-3 3.5-3 5a3 3 0 0 0 6 0c0-1.5-3-5-3-5Z"/></svg></button><button class="tool" id="split" title="영역 나누기" aria-label="영역 나누기" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 12 12M8 16l12-12"/></svg></button><button class="tool" id="zoom" title="화면 맞춤" aria-label="화면 맞춤" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg></button><button class="tool" id="save" title="작품 저장" aria-label="작품 저장" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h12l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/></svg><svg class="save-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button><button class="tool" id="more" title="더보기" aria-label="더보기" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button></div><input id="file" type="file" accept="image/png,image/jpeg,image/webp"></header>
+<main><aside id="color-rail" aria-label="색상 팔레트"><button id="current-color" aria-label="선택 색상 조정" aria-expanded="false"></button><div class="swatches" id="palette"></div><button id="pick-color" title="스포이트" aria-label="스포이트" aria-pressed="false" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 5 6 6m-4-8 6 6a1.5 1.5 0 0 1 0 2l-2 2-8-8 2-2a1.5 1.5 0 0 1 2 0ZM13 7 4 16v4h4l9-9"/></svg></button></aside><section><div class="stage" id="stage"><canvas id="canvas" aria-label="채색 도안" hidden></canvas><div id="empty-stage"><button id="empty-import"><svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 도안 불러오기</button></div><svg id="cut-preview" aria-hidden="true"><line id="cut-line" stroke="#e77935" stroke-width="2.5" stroke-dasharray="5 3" stroke-linecap="round" visibility="hidden"/></svg></div><footer id="status" role="status">도안 준비 중…</footer></section></main><div id="color-shade" hidden></div><div id="color-panel" role="dialog" aria-label="색상 조정" hidden><div class="mix-head"><div id="mix-preview"></div><span id="mix-hex"></span><button id="mix-close">완료</button></div><label class="mix-label" for="mix-s">채도 <span id="value-s"></span></label><input class="mix-range" type="range" id="mix-s" min="0" max="100" step="1"><label class="mix-label" for="mix-l">밝기 <span id="value-l"></span></label><input class="mix-range" type="range" id="mix-l" min="0" max="100" step="1"><div id="recent-section" hidden><span class="recent-label">최근 사용 색상</span><div id="recent-colors"></div></div></div>
 <div id="brush-shade" hidden></div><div id="brush-panel" role="dialog" aria-label="브러시 설정" hidden><div class="mix-head"><strong>브러시</strong><button id="brush-done">완료</button></div><div class="brush-options"><button data-brush="fill" aria-pressed="true">채우기</button><button data-brush="spray" aria-pressed="false">스프레이</button><button data-brush="air" aria-pressed="false">에어브러시</button></div><div id="brush-adjust" hidden><label class="mix-label" for="brush-size">크기 <span id="brush-size-value"></span></label><input class="mix-range" id="brush-size" type="range" min="8" max="260" value="100"><label class="mix-label" for="brush-power">강도 <span id="brush-power-value"></span></label><input class="mix-range" id="brush-power" type="range" min="5" max="100" value="35"></div></div>
 <div id="save-feedback" role="status" aria-live="polite" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="save-feedback-mark" d="m5 12 4 4L19 6"/></svg><span id="save-feedback-text"></span></div><div id="menu-shade" hidden></div><div id="more-panel" hidden aria-label="설정"><div class="panel-head"><strong>도안 설정</strong></div><label><span class="menu-label"><svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M7 12h10"/></svg>선 인식</span><select id="threshold"><option value="130">약</option><option value="165" selected>보통</option><option value="210">강</option></select></label><label><span class="menu-label"><svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h5m6 0h5M9 8v8m6-8v8" stroke-dasharray="3 2"/></svg>틈 보정</span><select id="gap"><option value="0">없음</option><option value="1">약</option><option value="2">강</option></select></label><button id="reanalyze"><svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>다시 분석</button><button id="sample"><svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg>예제 도안</button><button id="export"><svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M7 10H4v11h16V10h-3"/></svg>완성 이미지 내보내기</button></div><div id="gallery-panel" hidden role="dialog" aria-label="나의 작품"><div class="mix-head"><strong>나의 컬러링북</strong><button id="gallery-close" style="margin-left:auto">닫기</button></div><div id="project-list"></div></div>
 <script type="module">
-import {ColoringEngine} from './engine.js?v=0.2.0';
+import {ColoringEngine} from './engine.js?v=0.2.6';
 import {saveProject,getProject,listProjects,setActive,renameProject,deleteProject} from './storage.js?v=0.2.3';
 const $=id=>document.getElementById(id);
 const engine=new ColoringEngine($('canvas'));
 const iconMarkup={"fill":"<svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m8 3 10 10-7 7a2 2 0 0 1-3 0l-5-5a2 2 0 0 1 0-3l7-7m-6 8h14M20 14s-3 3.5-3 5a3 3 0 0 0 6 0c0-1.5-3-5-3-5Z\"/></svg>","spray":"<svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"8\" y=\"10\" width=\"9\" height=\"12\" rx=\"2\"/><path d=\"M10 10V5h5v5m0-5h3M3 3h.01M5 6h.01M3 9h.01M21 4h.01\"/></svg>","air":"<svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 19c-2 3-6 3-8 2 2-1 2-4 3-5 1-1 3-1 5 0m-1-1 9-11a2 2 0 0 1 3 3L12 18\"/></svg>"};
 const palette=['#d34a43','#e8923c','#e0c341','#7b9b51','#398d85','#487ebc','#9468b0','#cc7399','#98734f','#333333','#ffffff'];
-let selected=palette[0],ready=false,loading=false,splitMode=false;
+let selected=palette[0],ready=false,loading=false,splitMode=false,pickMode=false;
+let recentColors=[];try{const a=JSON.parse(localStorage.getItem('hue.recentColors')||'[]');if(Array.isArray(a))recentColors=[...new Set(a.filter(c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)).map(c=>c.toLowerCase()))].slice(0,5);}catch{}
 let mix={h:0,s:50,l:50},baseColor=palette[0];
 function hexToHsl(hex){
  const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255),max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min,l=(max+min)/2;
@@ -212,16 +226,21 @@ function syncMix(){const {h,s,l}=mix;for(const k of ['s','l']){$('mix-'+k).value
  $('mix-s').style.setProperty('--track','linear-gradient(to right,hsl('+h+',0%,'+l+'%),hsl('+h+',100%,'+l+'%))');
  $('mix-l').style.setProperty('--track','linear-gradient(to right,#000,hsl('+h+','+s+'%,50%),#fff)');
 }
-function selectColor(c){if(splitMode)setSplit(false);baseColor=c;selected=c;mix=hexToHsl(c);syncColor();syncMix();}
+function renderRecent(){
+ const box=$('recent-colors');box.replaceChildren();$('recent-section').hidden=!recentColors.length;
+ for(const c of recentColors){const b=document.createElement('button');b.className='recent-dot';b.style.setProperty('--color',c);b.title=c;b.setAttribute('aria-label','최근 색상 '+c);b.onclick=()=>{selectColor(c);toggleMix(false);};box.append(b);}
+}
+function rememberColor(c){if(!/^#[0-9a-f]{6}$/i.test(c))return;c=c.toLowerCase();recentColors=[c,...recentColors.filter(x=>x!==c)].slice(0,5);try{localStorage.setItem('hue.recentColors',JSON.stringify(recentColors));}catch{}renderRecent();}
+function selectColor(c){if(pickMode)setPick(false);if(splitMode)setSplit(false);baseColor=c;selected=c;mix=hexToHsl(c);syncColor();syncMix();}
 for(const c of palette){const b=document.createElement('button');b.className='swatch';b.style.setProperty('--color',c);b.dataset.color=c;b.title=c;b.setAttribute('aria-label',c);b.onclick=()=>selectColor(c);$('palette').append(b);}
 const panel=$('color-panel'),shade=$('color-shade');
 function positionMix(){if(panel.hidden)return;const r=$('current-color').getBoundingClientRect();panel.style.left=Math.max(8,Math.min(r.right+4,window.innerWidth-panel.offsetWidth-8))+'px';panel.style.top=Math.max(8,Math.min(r.top,window.innerHeight-panel.offsetHeight-8))+'px';}
-function toggleMix(open){if(open&&splitMode)setSplit(false);panel.hidden=!open;shade.hidden=!open;$('current-color').setAttribute('aria-expanded',String(open));if(open){syncMix();positionMix();}}
+function toggleMix(open){if(open&&splitMode)setSplit(false);panel.hidden=!open;shade.hidden=!open;$('current-color').setAttribute('aria-expanded',String(open));if(open){renderRecent();syncMix();positionMix();}}
 $('current-color').onclick=()=>toggleMix(panel.hidden);$('mix-close').onclick=()=>toggleMix(false);shade.onclick=()=>toggleMix(false);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)toggleMix(false);});window.addEventListener('resize',positionMix);
 for(const k of ['s','l'])$('mix-'+k).oninput=e=>{mix[k]=Number(e.target.value);selected=hslToHex(mix.h,mix.s,mix.l);syncMix();syncColor();};
-selectColor(selected);
-function status(extra=''){ $('status').textContent=engine.regionCount+'개 영역 · '+engine.w+'×'+engine.h+' · '+engine.colors.size+'개 채색'+(extra?' · '+extra:'');$('undo').disabled=!engine.history.length;}
+selectColor(selected);renderRecent();
+function status(extra=''){ $('status').textContent=engine.regionCount+'개 영역 · '+engine.w+'×'+engine.h+' · '+engine.colors.size+'개 채색'+(extra?' · '+extra:'');$('undo').disabled=!ready||!engine.history.length;$('redo').disabled=!ready||!engine.redoHistory.length;}
 // Canvas-local viewport: never scale the surrounding interface.
 const stage=$('stage'),canvas=$('canvas');
 const view={x:0,y:0,scale:1,angle:0,base:1,w:0,h:0};
@@ -235,7 +254,7 @@ function syncBrush(){
  for(const b of brushPanel.querySelectorAll('[data-brush]'))b.setAttribute('aria-pressed',String(b.dataset.brush===brushMode));
  $('brush-adjust').hidden=brushMode==='fill';$('brush-size-value').textContent=brushSize+' px';$('brush-power-value').textContent=brushPower+'%';
 }
-function setBrush(mode){brushMode=mode;if(splitMode)setSplit(false);syncBrush();if(ready)status(brushNames[mode]+' 모드');}
+function setBrush(mode){if(pickMode)setPick(false);brushMode=mode;if(splitMode)setSplit(false);syncBrush();if(ready)status(brushNames[mode]+' 모드');}
 function positionBrush(){if(brushPanel.hidden)return;const r=$('brush-menu').getBoundingClientRect();brushPanel.style.left=Math.max(8,Math.min(r.left,window.innerWidth-brushPanel.offsetWidth-8))+'px';brushPanel.style.top=Math.max(8,Math.min(r.bottom+5,window.innerHeight-brushPanel.offsetHeight-8))+'px';}
 function toggleBrush(open){brushPanel.hidden=!open;brushShade.hidden=!open;$('brush-menu').setAttribute('aria-expanded',String(open));if(open){syncBrush();positionBrush();}}
 $('brush-menu').onclick=()=>toggleBrush(brushPanel.hidden);$('brush-done').onclick=()=>toggleBrush(false);brushShade.onclick=()=>toggleBrush(false);
@@ -255,11 +274,11 @@ function moveBrush(p){
  for(let i=1;i<=steps;i++)engine.dab(a.x+(q.x-a.x)*i/steps,a.y+(q.y-a.y)*i/steps);
  lastBrush=q;engine.flushStroke();
 }
-function finishBrush(cancel=false){if(brushTimer!==null)clearInterval(brushTimer);brushTimer=null;if(engine.stroke){const altered=engine.stroke.before.size>0;engine.endStroke(cancel);if(!cancel&&altered)changed();}strokePointer=null;lastBrush=null;if(ready)status();}
+function finishBrush(cancel=false){if(brushTimer!==null)clearInterval(brushTimer);brushTimer=null;if(engine.stroke){const altered=engine.stroke.before.size>0,c='#'+engine.stroke.rgb.map(v=>v.toString(16).padStart(2,'0')).join('');engine.endStroke(cancel);if(!cancel&&altered){rememberColor(c);changed();}}strokePointer=null;lastBrush=null;if(ready)status();}
 
 function hideCut(){cut=null;$('cut-line').setAttribute('visibility','hidden');}
 function showCut(a,b){const l=$('cut-line');l.setAttribute('x1',a.x);l.setAttribute('y1',a.y);l.setAttribute('x2',b.x);l.setAttribute('y2',b.y);l.setAttribute('visibility','visible');}
-function setSplit(on){if(on){brushMode='fill';syncBrush();}splitMode=on;hideCut();$('split').setAttribute('aria-pressed',String(on));stage.classList.toggle('splitting',on);if(ready)status(on?'나눌 경계 양쪽 선을 가로질러 짧게 드래그하세요.':'채색 모드');}
+function setSplit(on){if(on){if(pickMode)setPick(false);brushMode='fill';syncBrush();}splitMode=on;hideCut();$('split').setAttribute('aria-pressed',String(on));stage.classList.toggle('splitting',on);if(ready)status(on?'나눌 경계 양쪽 선을 가로질러 짧게 드래그하세요.':'채색 모드');}
 $('split').onclick=()=>{if(ready&&!loading&&!switching)setSplit(!splitMode);};
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 function local(e){const r=stage.getBoundingClientRect();return {x:e.clientX-r.left-stage.clientLeft,y:e.clientY-r.top-stage.clientTop};}
@@ -290,12 +309,22 @@ function moveGesture(){
   view.x=p.mid.x-c*dx+s*dy;view.y=p.mid.y-s*dx-c*dy;
   drawView();
 }
-function paintAt(p){const q=imagePoint(p),id=engine.regionAt(q.x,q.y);if(!id){status('선 또는 그림 밖입니다. 빈 영역을 터치하세요.');return;}if(engine.setColor(id,selected))changed();status();}
+function setPick(on){
+ if(on&&(!ready||loading||switching||engine.stroke))return;
+ if(on&&splitMode)setSplit(false);pickMode=on;
+ $('pick-color').setAttribute('aria-pressed',String(on));stage.classList.toggle('picking',on);
+ if(ready)status(on?'스포이트 · 원하는 색을 터치하세요.':'');
+}
+$('pick-color').onclick=()=>setPick(!pickMode);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pickMode)setPick(false);});
+function paintAt(p){const q=imagePoint(p);
+ if(pickMode){const c=engine.sampleColor(q.x,q.y);if(!c){status('스포이트 · 선이 아닌 영역을 터치하세요.');return;}setPick(false);selectColor(c);rememberColor(c);status('색상 선택 '+c.toUpperCase());return;}
+ const id=engine.regionAt(q.x,q.y);if(!id){status('선 또는 그림 밖입니다. 빈 영역을 터치하세요.');return;}if(engine.setColor(id,selected)){rememberColor(selected);changed();}status();}
 stage.addEventListener('pointerdown',e=>{
   if(!ready||loading||switching||(e.pointerType==='mouse'&&e.button!==0))return;
   e.preventDefault();const p=local(e);points.set(e.pointerId,p);
   try{stage.setPointerCapture(e.pointerId);}catch{}
-  if(points.size===1){blocked=false;tap={...p,id:e.pointerId};if(splitMode){cut={...p,id:e.pointerId};showCut(p,p);}else if(brushMode!=='fill'){tap=null;beginBrush(p,e.pointerId);}}
+  if(points.size===1){blocked=false;tap={...p,id:e.pointerId};if(splitMode){cut={...p,id:e.pointerId};showCut(p,p);}else if(!pickMode&&brushMode!=='fill'){tap=null;beginBrush(p,e.pointerId);}}
   else if(points.size===2)beginGesture();
   else{if(strokePointer!==null)finishBrush(true);blocked=true;gesture=null;tap=null;hideCut();}
 });
@@ -309,7 +338,7 @@ stage.addEventListener('pointermove',e=>{
 function finish(e,cancel=false){
   if(!points.has(e.pointerId))return;e.preventDefault();
   const p=local(e);if(strokePointer===e.pointerId){if(!cancel&&!blocked)moveBrush(p);finishBrush(cancel||blocked);}
-  const shouldPaint=brushMode==='fill'&&!splitMode&&!cancel&&!blocked&&points.size===1&&tap&&tap.id===e.pointerId&&Math.hypot(p.x-tap.x,p.y-tap.y)<=8&&ready&&!loading;
+  const shouldPaint=(pickMode||brushMode==='fill')&&!splitMode&&!cancel&&!blocked&&points.size===1&&tap&&tap.id===e.pointerId&&Math.hypot(p.x-tap.x,p.y-tap.y)<=8&&ready&&!loading;
   const start=splitMode&&!cancel&&!blocked&&points.size===1&&cut&&cut.id===e.pointerId&&Math.hypot(p.x-cut.x,p.y-cut.y)>=5&&ready&&!loading?cut:null;hideCut();
   points.delete(e.pointerId);tap=null;
   if(points.size===2)beginGesture();
@@ -348,7 +377,8 @@ s+=path('M830 94 Q856 55 894 89 Q925 41 971 89 Q1012 79 1030 109 H810 Q810 96 83
 s+='</g></svg>';return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);}
 $('sample').onclick=async()=>{closeMenus();if(loading||switching)return;switching=true;try{if(await beforeSwitch())await load(sampleSvg(),'예제 도안');}finally{switching=false;}};
 
-$('undo').onclick=()=>{if(ready&&!loading&&!switching&&strokePointer===null){if(engine.history.length){engine.undo();changed();}status();}};
+$('undo').onclick=()=>{if(ready&&!loading&&!switching&&strokePointer===null){if(pickMode)setPick(false);if(engine.undo())changed();status();}};
+$('redo').onclick=()=>{if(ready&&!loading&&!switching&&strokePointer===null){if(pickMode)setPick(false);if(engine.redo())changed();status();}};
 $('reanalyze').onclick=()=>{if(!ready||loading||switching||strokePointer!==null||!confirmReplace())return;analyze();setSplit(false);changed();closeMenus();};
 $('zoom').onclick=()=>{if(ready&&!loading&&!switching)fit(true);};
 // Project saving is serialized; snapshots are taken only after a complete edit.
@@ -399,11 +429,11 @@ async function restoreProject(p){
  return true;
 }
 
-function syncWorkspaceControls(){for(const id of ['split','zoom','save','brush-menu','reanalyze','export'])$(id).disabled=!ready;}
+function syncWorkspaceControls(){for(const id of ['split','zoom','save','brush-menu','reanalyze','export','pick-color'])$(id).disabled=!ready;}
 function clearWorkspace(){
- clearTimeout(saveTimer);saveTimer=null;dirty=false;project=null;ready=false;revision++;
+ if(pickMode)setPick(false);clearTimeout(saveTimer);saveTimer=null;dirty=false;project=null;ready=false;revision++;
  points.clear();gesture=null;tap=null;blocked=false;setSplit(false);setBrush('fill');
- canvas.hidden=true;$('empty-stage').hidden=false;$('status').textContent='새 도안을 불러오거나 나의 컬러링북을 열어보세요.';$('undo').disabled=true;saveIndicator('pending');syncWorkspaceControls();
+ canvas.hidden=true;$('empty-stage').hidden=false;$('status').textContent='새 도안을 불러오거나 나의 컬러링북을 열어보세요.';$('undo').disabled=true;$('redo').disabled=true;saveIndicator('pending');syncWorkspaceControls();
 }
 const actionIcons={
  rename:'<path d="m16 4 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15z"/>',
