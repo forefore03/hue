@@ -1,5 +1,5 @@
-// hue. v1.1.14 — application shell only; personal artwork stays in local storage.
-const CACHE='hue-shell-v1.1.14',PREFIX='hue-shell-';
+// hue. v1.2.1 — application shell only; personal artwork stays in local storage.
+const CACHE='hue-shell-v1.2.1',PREFIX='hue-shell-';
 const url=p=>new URL(p,self.registration.scope).href;
 const SHELL=['./index.html','./tracing.html','./trace-engine.js?v=1.1.6','./trace-storage.js?v=1.1.7','./guide.html','./engine.js?v=1.1.13','./storage.js?v=1.1.8','./sample.png','./manifest.webmanifest','./apple-touch-icon.png?v=1','./icon-192.svg','./icon-512.svg'].map(url);
 self.addEventListener('install',event=>event.waitUntil((async()=>{
