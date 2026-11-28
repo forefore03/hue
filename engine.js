@@ -5,7 +5,7 @@ export class ColoringEngine {
     this.source=document.createElement('canvas');
     this.paint=document.createElement('canvas');
     this.effects=document.createElement('canvas');
-    this.colors=new Map(); this.history=[];
+    this.colors=new Map(); this.history=[];this.redoHistory=[];
   }
   load(image) {
     const scale=Math.min(1,1800/Math.max(image.naturalWidth||image.width,image.naturalHeight||image.height));
@@ -55,7 +55,7 @@ export class ColoringEngine {
     }
     offsets[id+1]=tail;
     this.labels=labels;this.pixels=pixels;this.offsets=offsets;
-    this.regionCount=id;this.colors.clear();this.history=[];this.overrides=new Map();
+    this.regionCount=id;this.colors.clear();this.history=[];this.redoHistory=[];this.overrides=new Map();
     this.layer=this.paint.getContext('2d').createImageData(w,h);
     this.layer.data.fill(255);
     this.effectData=this.effects.getContext('2d').createImageData(w,h);this.stroke=null;
@@ -71,7 +71,7 @@ export class ColoringEngine {
     const {w,h}=s,n=w*h;
     if(s.version!==1||!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>1800||h>1800||s.gray.length!==n||s.labels.length!==n||s.fill.length!==n*4||s.effects.length!==n*4||!Number.isInteger(s.regionCount)||s.regionCount<0||s.regionCount>n)throw Error('Invalid project');
     this.w=w;this.h=h;this.gray=new Uint8Array(s.gray);this.labels=new Int32Array(s.labels);
-    this.regionCount=s.regionCount;this.colors=new Map(s.colors);this.history=[];this.overrides=new Map();this.stroke=null;
+    this.regionCount=s.regionCount;this.colors=new Map(s.colors);this.history=[];this.redoHistory=[];this.overrides=new Map();this.stroke=null;
     for(const c of [this.canvas,this.source,this.paint,this.effects]){c.width=w;c.height=h;}
     const ctx=this.source.getContext('2d'),img=ctx.createImageData(w,h);
     for(let i=0;i<n;i++){const p=i*4;img.data[p]=img.data[p+1]=img.data[p+2]=this.gray[i];img.data[p+3]=255;}
@@ -96,7 +96,7 @@ export class ColoringEngine {
     if(!id||id>this.regionCount)return false;
     const prev=this.colors.get(id)||'#ffffff';
     if(prev===color)return false;
-    if(record)this.history.push({id,color:prev});
+    if(record)this.record({id,color:prev,nextColor:color});
     if(color==='#ffffff')this.colors.delete(id);else this.colors.set(id,color);
     const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
     const d=this.layer.data;
@@ -152,7 +152,7 @@ export class ColoringEngine {
       for(const p of members)labels[p]=id;
       if(color!=='#ffffff')this.colors.set(id,color);
     }
-    this.history.push({type:'split',id:target,old,oldOverride,oldCount,ids,color});
+    this.record({type:'split',id:target,old,oldOverride,oldCount,ids,color});
     return true;
   }
   // An independent transparent effect layer keeps fill and texture editable.
@@ -213,20 +213,50 @@ export class ColoringEngine {
   endStroke(cancel=false){
     const s=this.stroke;if(!s)return;
     if(cancel)this.restoreEffect(s.before);
-    else{this.flushStroke();if(s.before.size)this.history.push({type:'brush',before:s.before});}
+    else{this.flushStroke();if(s.before.size)this.record({type:'brush',before:s.before});}
     this.stroke=null;
   }
+  record(entry){this.history.push(entry);this.redoHistory.length=0;}
+  sampleColor(x,y){
+    if(!this.regionAt(x,y))return null;
+    const i=(Math.floor(y)*this.w+Math.floor(x))*4,d=this.layer.data,e=this.effectData.data,a=e[i+3]/255;
+    return '#'+[0,1,2].map(k=>Math.round(d[i+k]*(1-a)+e[i+k]*a).toString(16).padStart(2,'0')).join('');
+  }
+  captureEffect(keys){
+    const d=this.effectData.data,values=new Map();
+    for(const p of keys){const i=p*4;values.set(p,(d[i]|d[i+1]<<8|d[i+2]<<16|d[i+3]<<24)>>>0);}
+    return values;
+  }
   undo(){
-    const last=this.history.pop();if(!last)return;
-    if(last.type==='brush'){this.restoreEffect(last.before);return;}
-    if(last.type!=='split'){this.setColor(last.id,last.color,false);return;}
-    for(const id of last.ids){this.overrides.delete(id);this.colors.delete(id);}
-    if(last.oldOverride)this.overrides.set(last.id,last.oldOverride);
-    for(const p of last.old)this.labels[p]=last.id;
-    this.regionCount=last.oldCount;
-    // Later color edits have already been undone; all pieces share original color.
-    if(last.color!=='#ffffff')this.colors.set(last.id,last.color);
-    this.render();
+    if(this.stroke)return false;
+    const last=this.history.pop();if(!last)return false;
+    if(last.type==='brush'){
+      last.after=this.captureEffect(last.before.keys());this.restoreEffect(last.before);
+    }else if(last.type==='split'){
+      last.groups=last.ids.map(id=>this.overrides.get(id));
+      for(const id of last.ids){this.overrides.delete(id);this.colors.delete(id);}
+      if(last.oldOverride)this.overrides.set(last.id,last.oldOverride);
+      for(const p of last.old)this.labels[p]=last.id;
+      this.regionCount=last.oldCount;
+      if(last.color!=='#ffffff')this.colors.set(last.id,last.color);
+      this.render();
+    }else this.setColor(last.id,last.color,false);
+    this.redoHistory.push(last);return true;
+  }
+  redo(){
+    if(this.stroke)return false;
+    const last=this.redoHistory.pop();if(!last)return false;
+    if(last.type==='brush'){
+      this.restoreEffect(last.after);delete last.after;
+    }else if(last.type==='split'){
+      for(let i=0;i<last.ids.length;i++){
+        const id=last.ids[i],members=last.groups[i];this.overrides.set(id,members);
+        for(const p of members)this.labels[p]=id;
+        if(last.color!=='#ffffff')this.colors.set(id,last.color);else this.colors.delete(id);
+      }
+      this.regionCount=last.oldCount+last.ids.length-1;delete last.groups;this.render();
+    }else this.setColor(last.id,last.nextColor,false);
+    this.history.push(last);return true;
   }
   render(){
     this.paint.getContext('2d').putImageData(this.layer,0,0);
