@@ -22,6 +22,36 @@ export function isStraightPath(points,scale=1){
  }
  return count>0&&Math.sqrt(sum/count)<=tolerance*.85;
 }
+// Shape-preserving curve cleanup. Work in display-pixel units so zoom does not change sensitivity.
+// Resample evenly, reduce small oscillations and keep pronounced corners and both endpoints.
+export function smoothCurvePath(points,scale=1){
+ if(!Array.isArray(points)||points.length<3||!(scale>0))return null;
+ const first=points[0],last=points[points.length-1],path=[{...first}];
+ for(let i=1;i<points.length-1;i++){
+  const p=points[i],q=path[path.length-1];if(Math.hypot(p.x-q.x,p.y-q.y)*scale>=1.5)path.push({...p});
+ }
+ path.push({...last});
+ let total=0;const lengths=[0];for(let i=1;i<path.length;i++){total+=Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y);lengths.push(total);}
+ if(total*scale<24)return null;
+ const n=Math.max(6,Math.min(600,Math.ceil(total*scale/3))),sample=[{...first}];let k=1;
+ for(let i=1;i<n;i++){const d=total*i/n;while(k<path.length-1&&lengths[k]<d)k++;const a=path[k-1],b=path[k],t=(d-lengths[k-1])/Math.max(1e-9,lengths[k]-lengths[k-1]);sample.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});}
+ sample.push({...last});
+ const cap=4.5/scale,look=Math.max(2,Math.min(5,Math.round(12/(total*scale/n))));
+ let result=sample.map(p=>({...p}));
+ for(let pass=0;pass<3;pass++){
+  result=result.map((p,i,arr)=>{
+   if(i===0||i===n)return p;
+   const a=sample[Math.max(0,i-look)],b=sample[i],c=sample[Math.min(n,i+look)];
+   const ux=b.x-a.x,uy=b.y-a.y,vx=c.x-b.x,vy=c.y-b.y,den=Math.hypot(ux,uy)*Math.hypot(vx,vy);
+   const corner=den>1e-9&&(ux*vx+uy*vy)/den<.35;
+   if(corner)return {...sample[i]};
+   const l=arr[i-1],r=arr[i+1],q={x:(l.x+2*p.x+r.x)/4,y:(l.y+2*p.y+r.y)/4};
+   const dx=q.x-sample[i].x,dy=q.y-sample[i].y,d=Math.hypot(dx,dy),m=d>cap?cap/d:1;
+   return{x:sample[i].x+dx*m,y:sample[i].y+dy*m};
+  });
+ }
+ return result;
+}
 const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 export class TraceEngine{
  constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext('2d');this.reset();}
@@ -35,7 +65,10 @@ export class TraceEngine{
  drawStraight(s){const [a,b]=s.points;const c=this.ctx;this.style(s);c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();c.globalCompositeOperation='source-over';}
  snapStraight(p){const s=this.active;if(!s||s.mode!=='pen')return false;s.straight=true;s.points=[s.points[0],{...p}];this.replay();this.drawStraight(s);return true;}
  adjustStraight(p){const s=this.active;if(!s?.straight)return false;s.points[1]={...p};this.replay();this.drawStraight(s);return true;}
- end(p){const s=this.active;if(!s)return false;if(s.straight){if(p)this.adjustStraight(p);}else{if(p)this.move(p,true);this.tail(s);}this.history.push(s);this.future=[];this.active=null;return true;}
+ paintPath(s){this.dot(s,s.points[0]);for(let i=1;i<s.points.length;i++)this.segment(s,i);this.tail(s);}
+ snapCurve(points,scale){const s=this.active;if(!s||s.mode!=='pen'||s.straight||s.curve)return false;const curve=smoothCurvePath(points,scale);if(!curve)return false;s.curve=true;s.beforeCurve=s.points;s.points=curve;this.replay();this.paintPath(s);return true;}
+ resumeCurve(){const s=this.active;if(!s?.curve)return false;s.points=s.beforeCurve;delete s.beforeCurve;delete s.curve;this.replay();this.dot(s,s.points[0]);for(let i=1;i<s.points.length;i++)this.segment(s,i);return true;}
+ end(p){const s=this.active;if(!s)return false;if(s.straight){if(p)this.adjustStraight(p);}else if(s.curve){delete s.beforeCurve;}else{if(p)this.move(p,true);this.tail(s);}this.history.push(s);this.future=[];this.active=null;return true;}
  cancel(){if(!this.active)return;this.active=null;this.replay();}
  replay(){this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height);for(const s of this.history){if(s.straight){this.drawStraight(s);continue;}this.dot(s,s.points[0]);for(let i=1;i<s.points.length;i++)this.segment(s,i);this.tail(s);}}
  undo(){if(this.active||!this.history.length)return false;this.future.push(this.history.pop());this.replay();return true;}
