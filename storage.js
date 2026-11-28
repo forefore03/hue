@@ -16,9 +16,24 @@ export async function saveProject(p){
  const db=await open(),tx=db.transaction(['projects','index','meta'],'readwrite'),done=complete(tx);
  tx.objectStore('projects').put(p);
  tx.objectStore('index').put({id:p.id,name:p.name,updated:p.updated,w:p.snapshot.w,h:p.snapshot.h});
- tx.objectStore('meta').put(p.id,'active');await done;
+ tx.objectStore('meta').put(p.id,'active');tx.objectStore('meta').put(true,'initialized');await done;
 }
 export async function getProject(id){const db=await open();return request(db.transaction('projects').objectStore('projects').get(id));}
 export async function getActive(){const db=await open();const id=await request(db.transaction('meta').objectStore('meta').get('active'));return id?getProject(id):null;}
 export async function listProjects(){const db=await open();const rows=await request(db.transaction('index').objectStore('index').getAll());return rows.sort((a,b)=>b.updated-a.updated);}
 export async function setActive(id){const db=await open(),tx=db.transaction('meta','readwrite'),done=complete(tx);tx.objectStore('meta').put(id,'active');await done;}
+
+export async function renameProject(id,name){
+ const db=await open(),tx=db.transaction(['projects','index'],'readwrite'),done=complete(tx);
+ const ps=tx.objectStore('projects'),idx=tx.objectStore('index'),r=ps.get(id);
+ r.onsuccess=()=>{const p=r.result;if(!p){tx.abort();return;}p.name=name;ps.put(p);idx.put({id:p.id,name:p.name,updated:p.updated,w:p.snapshot.w,h:p.snapshot.h});};
+ await done;
+}
+export async function deleteProject(id){
+ const db=await open(),tx=db.transaction(['projects','index','meta'],'readwrite'),done=complete(tx);
+ tx.objectStore('projects').delete(id);tx.objectStore('index').delete(id);
+ const meta=tx.objectStore('meta'),r=meta.get('active');
+ r.onsuccess=()=>{if(r.result===id)meta.delete('active');};
+ meta.put(true,'initialized');await done;
+}
+export async function wasInitialized(){const db=await open();return Boolean(await request(db.transaction('meta').objectStore('meta').get('initialized')));}
