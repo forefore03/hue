@@ -297,7 +297,7 @@ export class ColoringEngine {
   // An independent transparent effect layer keeps fill and texture editable.
   startStroke(id,color,kind,radius,strength){
     if(!id||this.stroke)return false;
-    this.stroke={id,rgb:[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)),kind,r:Math.max(2,Math.min(180,radius)),strength:Math.max(.01,Math.min(1,strength)),before:new Map(),dirty:null};
+    this.stroke={id,rgb:[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)),kind,r:Math.max(.5,Math.min(180,radius)),strength:Math.max(.01,Math.min(1,strength)),before:new Map(),dirty:null};
     return true;
   }
   markDirty(s,x,y){
@@ -317,7 +317,7 @@ export class ColoringEngine {
   erasePixel(s,x,y,a){
     if(x<0||y<0||x>=this.w||y>=this.h)return;
     const p=y*this.w+x;if(this.labels[p]!==s.id)return;
-    const d=this.effectData.data,i=p*4,old=d[i+3],next=Math.round(old*(1-a));
+    const d=this.effectData.data,i=p*4,old=d[i+3],initial=s.before.has(p)?s.before.get(p)>>>24:old,next=Math.min(old,Math.round(initial*(1-Math.max(0,Math.min(1,a)))));
     if(old===next)return;
     if(!s.before.has(p))s.before.set(p,(d[i]|d[i+1]<<8|d[i+2]<<16|d[i+3]<<24)>>>0);
     d[i+3]=next;if(!next)d[i]=d[i+1]=d[i+2]=0;this.markDirty(s,x,y);
@@ -359,20 +359,22 @@ export class ColoringEngine {
   dab(x,y,weight=1){
     const s=this.stroke;if(!s)return;
     const r=s.r,amount=Math.min(1,s.strength*weight);
+    // A sub-two-pixel brush still reaches the touched pixel; no random spill at fine scales.
+    if(r<1.5){const xx=Math.floor(x),yy=Math.floor(y);if(s.kind==='eraser')this.erasePixel(s,xx,yy,amount);else this.blendPixel(s,xx,yy,amount*(s.kind==='air'?.28:s.kind==='spray'?.40:.85));return;}
     if(s.kind==='pencil'){this.pencilDab(s,x,y,amount);return;}
     if(s.kind==='spray'){
       const n=Math.max(8,Math.round(r*r*.018*weight));
       for(let i=0;i<n;i++){
         const a=Math.random()*Math.PI*2,d=r*Math.pow(Math.random(),.75),cx=Math.round(x+Math.cos(a)*d),cy=Math.round(y+Math.sin(a)*d);
-        const dot=Math.max(1,Math.round(r*.035*(.4+Math.random())));
+        const dot=r<4?0:Math.max(1,Math.round(r*.035*(.4+Math.random())));
         const opacity=amount*(.16+Math.random()*.58)*(1-.5*d/r);
-        for(let yy=-dot;yy<=dot;yy++)for(let xx=-dot;xx<=dot;xx++)if(xx*xx+yy*yy<=dot*dot)this.blendPixel(s,cx+xx,cy+yy,opacity);
+        for(let yy=-dot;yy<=dot;yy++)for(let xx=-dot;xx<=dot;xx++)if(xx*xx+yy*yy<=dot*dot&&((cx+xx+.5-x)**2+(cy+yy+.5-y)**2)<=r*r)this.blendPixel(s,cx+xx,cy+yy,opacity);
       }
     }else{
       const x0=Math.max(0,Math.floor(x-r)),x1=Math.min(this.w-1,Math.ceil(x+r)),y0=Math.max(0,Math.floor(y-r)),y1=Math.min(this.h-1,Math.ceil(y+r));
       for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){
         const q=((xx+.5-x)**2+(yy+.5-y)**2)/(r*r);
-        if(q<1){if(s.kind==='eraser')this.erasePixel(s,xx,yy,Math.min(1,amount*Math.min(1,(1-Math.sqrt(q))*5)));else this.blendPixel(s,xx,yy,amount*.28*(1-q)**2);}
+        if(q<1){if(s.kind==='eraser')this.erasePixel(s,xx,yy,amount*(1-q)**1.5);else this.blendPixel(s,xx,yy,amount*.28*(1-q)**2);}
       }
     }
   }
