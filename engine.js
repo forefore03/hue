@@ -126,6 +126,25 @@ export class ColoringEngine {
   members(id){
     return this.overrides.get(id)||this.pixels.subarray(this.offsets[id],this.offsets[id+1]);
   }
+  // Local gap repair: extend only a short distance toward existing boundaries.
+  // It changes region membership, not visible line art or existing paint.
+  repairGap(a,b){
+    const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+    if(!Number.isFinite(len)||len<2||len>Math.hypot(this.w,this.h))return false;
+    const ux=dx/len,uy=dy/len;
+    const snap=(p,dir)=>{
+      const id=this.regionAt(p.x,p.y);
+      if(!id)return p;
+      for(let t=1;t<=12;t++){
+        const q={x:p.x+ux*t*dir,y:p.y+uy*t*dir};
+        if(this.regionAt(q.x,q.y)!==id)return q;
+      }
+      return null;
+    };
+    const start=snap(a,-1),end=snap(b,1);
+    if(!start||!end)return false;
+    return this.split(start,end);
+  }
   // Split a connected region using an invisible straight cut. Original pixels
   // and existing paint are preserved; only the region index is changed.
   split(a,b){
