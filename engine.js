@@ -4,13 +4,14 @@ export class ColoringEngine {
     this.canvas=canvas; this.ctx=canvas.getContext('2d');
     this.source=document.createElement('canvas');
     this.paint=document.createElement('canvas');
+    this.effects=document.createElement('canvas');
     this.colors=new Map(); this.history=[];
   }
   load(image) {
     const scale=Math.min(1,1800/Math.max(image.naturalWidth||image.width,image.naturalHeight||image.height));
     const w=Math.max(1,Math.round((image.naturalWidth||image.width)*scale));
     const h=Math.max(1,Math.round((image.naturalHeight||image.height)*scale));
-    for(const c of [this.canvas,this.source,this.paint]) {c.width=w;c.height=h;}
+    for(const c of [this.canvas,this.source,this.paint,this.effects]) {c.width=w;c.height=h;}
     this.w=w;this.h=h;
     const ctx=this.source.getContext('2d',{willReadFrequently:true});
     ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(image,0,0,w,h);
@@ -57,6 +58,8 @@ export class ColoringEngine {
     this.regionCount=id;this.colors.clear();this.history=[];this.overrides=new Map();
     this.layer=this.paint.getContext('2d').createImageData(w,h);
     this.layer.data.fill(255);
+    this.effectData=this.effects.getContext('2d').createImageData(w,h);this.stroke=null;
+    this.effects.getContext('2d').clearRect(0,0,w,h);
     this.render();
     return id;
   }
@@ -128,8 +131,70 @@ export class ColoringEngine {
     this.history.push({type:'split',id:target,old,oldOverride,oldCount,ids,color});
     return true;
   }
+  // An independent transparent effect layer keeps fill and texture editable.
+  startStroke(id,color,kind,radius,strength){
+    if(!id||this.stroke)return false;
+    this.stroke={id,rgb:[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)),kind,r:Math.max(2,Math.min(180,radius)),strength:Math.max(.01,Math.min(1,strength)),before:new Map(),dirty:null};
+    return true;
+  }
+  markDirty(s,x,y){
+    const b=s.dirty;
+    if(!b)s.dirty=[x,y,x,y];else{b[0]=Math.min(b[0],x);b[1]=Math.min(b[1],y);b[2]=Math.max(b[2],x);b[3]=Math.max(b[3],y);}
+  }
+  blendPixel(s,x,y,a){
+    if(x<0||y<0||x>=this.w||y>=this.h||a<.001)return;
+    const p=y*this.w+x;if(this.labels[p]!==s.id)return;
+    const d=this.effectData.data,i=p*4,oldA=d[i+3]/255,alpha=a+oldA*(1-a);
+    const na=Math.round(alpha*255);if(!na)return;
+    const r=Math.round((s.rgb[0]*a+d[i]*oldA*(1-a))/alpha),g=Math.round((s.rgb[1]*a+d[i+1]*oldA*(1-a))/alpha),b=Math.round((s.rgb[2]*a+d[i+2]*oldA*(1-a))/alpha);
+    if(r===d[i]&&g===d[i+1]&&b===d[i+2]&&na===d[i+3])return;
+    if(!s.before.has(p))s.before.set(p,(d[i]|d[i+1]<<8|d[i+2]<<16|d[i+3]<<24)>>>0);
+    d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=na;this.markDirty(s,x,y);
+  }
+  dab(x,y,weight=1){
+    const s=this.stroke;if(!s)return;
+    const r=s.r,amount=Math.min(1,s.strength*weight);
+    if(s.kind==='spray'){
+      const n=Math.max(8,Math.round(r*r*.018*weight));
+      for(let i=0;i<n;i++){
+        const a=Math.random()*Math.PI*2,d=r*Math.pow(Math.random(),.75),cx=Math.round(x+Math.cos(a)*d),cy=Math.round(y+Math.sin(a)*d);
+        const dot=Math.max(1,Math.round(r*.035*(.4+Math.random())));
+        const opacity=amount*(.16+Math.random()*.58)*(1-.5*d/r);
+        for(let yy=-dot;yy<=dot;yy++)for(let xx=-dot;xx<=dot;xx++)if(xx*xx+yy*yy<=dot*dot)this.blendPixel(s,cx+xx,cy+yy,opacity);
+      }
+    }else{
+      const x0=Math.max(0,Math.floor(x-r)),x1=Math.min(this.w-1,Math.ceil(x+r)),y0=Math.max(0,Math.floor(y-r)),y1=Math.min(this.h-1,Math.ceil(y+r));
+      for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){
+        const q=((xx+.5-x)**2+(yy+.5-y)**2)/(r*r);
+        if(q<1)this.blendPixel(s,xx,yy,amount*.28*(1-q)**2);
+      }
+    }
+  }
+  flushStroke(){
+    const s=this.stroke;if(!s||!s.dirty)return;
+    this.updateEffects(s.dirty);s.dirty=null;
+  }
+  updateEffects(b){
+    if(!b)return;const [x,y,x1,y1]=b,w=x1-x+1,h=y1-y+1;
+    this.effects.getContext('2d').putImageData(this.effectData,0,0,x,y,w,h);
+    const c=this.ctx;c.globalCompositeOperation='source-over';
+    c.drawImage(this.paint,x,y,w,h,x,y,w,h);c.drawImage(this.effects,x,y,w,h,x,y,w,h);
+    c.globalCompositeOperation='multiply';c.drawImage(this.source,x,y,w,h,x,y,w,h);c.globalCompositeOperation='source-over';
+  }
+  restoreEffect(before){
+    const d=this.effectData.data,s={dirty:null};
+    for(const [p,v] of before){const i=p*4;d[i]=v&255;d[i+1]=(v>>>8)&255;d[i+2]=(v>>>16)&255;d[i+3]=v>>>24;this.markDirty(s,p%this.w,Math.floor(p/this.w));}
+    this.updateEffects(s.dirty);
+  }
+  endStroke(cancel=false){
+    const s=this.stroke;if(!s)return;
+    if(cancel)this.restoreEffect(s.before);
+    else{this.flushStroke();if(s.before.size)this.history.push({type:'brush',before:s.before});}
+    this.stroke=null;
+  }
   undo(){
     const last=this.history.pop();if(!last)return;
+    if(last.type==='brush'){this.restoreEffect(last.before);return;}
     if(last.type!=='split'){this.setColor(last.id,last.color,false);return;}
     for(const id of last.ids){this.overrides.delete(id);this.colors.delete(id);}
     if(last.oldOverride)this.overrides.set(last.id,last.oldOverride);
@@ -143,6 +208,7 @@ export class ColoringEngine {
     this.paint.getContext('2d').putImageData(this.layer,0,0);
     this.ctx.globalCompositeOperation='source-over';
     this.ctx.drawImage(this.paint,0,0);
+    this.ctx.drawImage(this.effects,0,0);
     this.ctx.globalCompositeOperation='multiply';
     this.ctx.drawImage(this.source,0,0);
     this.ctx.globalCompositeOperation='source-over';
