@@ -24,7 +24,7 @@ export class ColoringEngine {
     }
     ctx.putImageData(img,0,0);
   }
-  analyze(threshold=165,gap=0){
+  analyze(threshold=165,gap=0,previous=null){
     const {w,h,gray}=this,n=w*h;
     let walls=new Uint8Array(n);
     for(let i=0;i<n;i++) walls[i]=gray[i]<threshold?1:0;
@@ -39,6 +39,10 @@ export class ColoringEngine {
       }
       walls=b;
     }
+    const old=previous?.w===w&&previous?.h===h&&previous.labels?.length===n?previous.labels:null;
+    const pending=old?new Set((previous.pendingCuts||[]).filter(p=>Number.isInteger(p)&&p>=0&&p<n&&!walls[p])):new Set();
+    for(const p of pending)walls[p]=1;
+    const canCross=(p,q)=>!old||!old[p]||!old[q]||old[p]===old[q];
     const labels=new Int32Array(n), pixels=new Int32Array(n), offsets=[0,0];
     let tail=0,id=0;
     for(let i=0;i<n;i++){
@@ -48,21 +52,43 @@ export class ColoringEngine {
       while(head<tail){
         const p=pixels[head++],x=p%w;
         let q=p-1;
-        if(x&&!walls[q]&&!labels[q]){labels[q]=id;pixels[tail++]=q;}
-        q=p+1;if(x<w-1&&!walls[q]&&!labels[q]){labels[q]=id;pixels[tail++]=q;}
-        q=p-w;if(q>=0&&!walls[q]&&!labels[q]){labels[q]=id;pixels[tail++]=q;}
-        q=p+w;if(q<n&&!walls[q]&&!labels[q]){labels[q]=id;pixels[tail++]=q;}
+        if(x&&!walls[q]&&!labels[q]&&canCross(p,q)){labels[q]=id;pixels[tail++]=q;}
+        q=p+1;if(x<w-1&&!walls[q]&&!labels[q]&&canCross(p,q)){labels[q]=id;pixels[tail++]=q;}
+        q=p-w;if(q>=0&&!walls[q]&&!labels[q]&&canCross(p,q)){labels[q]=id;pixels[tail++]=q;}
+        q=p+w;if(q<n&&!walls[q]&&!labels[q]&&canCross(p,q)){labels[q]=id;pixels[tail++]=q;}
       }
     }
     offsets[id+1]=tail;
+    if(pending.size){
+      const frontier=[];
+      const near=(p,fn)=>{const x=p%w;if(x)fn(p-1);if(x<w-1)fn(p+1);if(p>=w)fn(p-w);if(p<n-w)fn(p+w);};
+      for(const p of pending)near(p,q=>{if(!labels[p]&&labels[q]&&canCross(p,q)){labels[p]=labels[q];frontier.push(p);}});
+      for(let i=0;i<frontier.length;i++)near(frontier[i],q=>{if(pending.has(q)&&!labels[q]&&canCross(frontier[i],q)){labels[q]=labels[frontier[i]];frontier.push(q);}});
+      const counts=new Int32Array(id+1);for(const k of labels)if(k)counts[k]++;
+      offsets[1]=0;for(let k=1;k<=id;k++)offsets[k+1]=offsets[k]+counts[k];
+      const cursor=offsets.slice();for(let p=0;p<n;p++)if(labels[p])pixels[cursor[labels[p]]++]=p;
+    }
     this.labels=labels;this.pixels=pixels;this.offsets=offsets;
-    this.pendingCuts=new Set();this.regionCount=id;this.colors.clear();this.history=[];this.redoHistory=[];this.overrides=new Map();
+    this.pendingCuts=new Set([...pending].filter(p=>labels[p]));this.regionCount=id;this.colors.clear();this.history=[];this.redoHistory=[];this.overrides=new Map();
     this.layer=this.paint.getContext('2d').createImageData(w,h);
     this.layer.data.fill(255);
     this.effectData=this.effects.getContext('2d').createImageData(w,h);this.stroke=null;
     this.effects.getContext('2d').clearRect(0,0,w,h);
     this.render();
     return id;
+  }
+  // Best-effort migration into an independent revised coloring document.
+  inheritColoring(s){
+    if(!s||s.w!==this.w||s.h!==this.h||s.labels?.length!==this.labels.length||s.effects?.length!==this.labels.length*4)return false;
+    const oldColors=new Map(s.colors),counts=new Map(),winner=new Int32Array(this.regionCount+1);
+    for(let id=1;id<=this.regionCount;id++){
+      counts.clear();let best=0,count=0;
+      for(const p of this.members(id)){const old=s.labels[p];if(!old)continue;const k=(counts.get(old)||0)+1;counts.set(old,k);if(k>count){best=old;count=k;}}
+      winner[id]=best;const color=oldColors.get(best);
+      if(color!==undefined)this.setColor(id,color,false,true);
+    }
+    for(let p=0;p<this.labels.length;p++){const id=this.labels[p];if(id&&winner[id]&&winner[id]===s.labels[p]){const i=p*4;for(let k=0;k<4;k++)this.effectData.data[i+k]=s.effects[i+k];}}
+    this.effects.getContext('2d').putImageData(this.effectData,0,0);this.render();return true;
   }
   snapshot(){
     return {version:1,w:this.w,h:this.h,gray:this.gray.slice(),labels:this.labels.slice(),
@@ -95,7 +121,7 @@ export class ColoringEngine {
     return this.labels[y*this.w+x];
   }
   setReferencePixels(data){if(!data||data.length!==this.w*this.h*4)throw Error('Reference photo size mismatch');this.referencePixels=data;}
-  setColor(id,color,record=true){
+  setColor(id,color,record=true,deferRender=false){
     if(!id||id>this.regionCount||(color==='@photo'&&!this.referencePixels))return false;
     const prev=this.colors.get(id)||'#ffffff';
     if(prev===color)return false;
@@ -114,7 +140,7 @@ export class ColoringEngine {
         for(let k=0;k<3;k++)d[p+k]=Math.round(a[k]+(b[k]-a[k])*t);
       }
     }
-    this.render();return true;
+    if(!deferRender)this.render();return true;
   }
   setGradient(id,a,b,start,end){
     if(!id||id>this.regionCount||this.stroke||!/^#[0-9a-f]{6}$/i.test(a)||!/^#[0-9a-f]{6}$/i.test(b))return false;
