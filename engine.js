@@ -126,6 +126,61 @@ export class ColoringEngine {
   members(id){
     return this.overrides.get(id)||this.pixels.subarray(this.offsets[id],this.offsets[id+1]);
   }
+  // Find narrow connections between substantial interiors of the same current region.
+  // Advisory only: narrow intentional passages can also be candidates.
+  findGapCandidates(radius=8,limit=40){
+    const {w,h,labels}=this,n=w*h;if(!labels||!n)return [];
+    radius=Math.max(2,Math.min(16,Math.round(radius)));
+    const dist=new Uint8Array(n),cap=radius+1;
+    // Capped Manhattan distance; treat already repaired region boundaries as walls too.
+    for(let p=0;p<n;p++){const id=labels[p];if(!id)continue;let v=cap;
+      if(p%w){v=Math.min(v,labels[p-1]===id?dist[p-1]+1:1);}
+      if(p>=w){v=Math.min(v,labels[p-w]===id?dist[p-w]+1:1);}
+      dist[p]=v;
+    }
+    for(let p=n-1;p>=0;p--){const id=labels[p];if(!id)continue;let v=dist[p];
+      if(p%w<w-1)v=Math.min(v,labels[p+1]===id?dist[p+1]+1:1);
+      if(p<n-w)v=Math.min(v,labels[p+w]===id?dist[p+w]+1:1);
+      dist[p]=v;
+    }
+    const owner=new Int32Array(n),queue=new Int32Array(n);
+    let core=0;const minCore=Math.max(16,radius*radius),regionCores=new Map();
+    // Flood the thick interior. Tiny residual islands do not count.
+    for(let p=0;p<n;p++){
+      if(!labels[p]||dist[p]<=radius||owner[p])continue;
+      const id=labels[p],key=++core;let head=0,tail=1;queue[0]=p;owner[p]=key;
+      while(head<tail){const q=queue[head++],x=q%w;let t=q-1;
+        if(x&&labels[t]===id&&dist[t]>radius&&!owner[t]){owner[t]=key;queue[tail++]=t;}
+        t=q+1;if(x<w-1&&labels[t]===id&&dist[t]>radius&&!owner[t]){owner[t]=key;queue[tail++]=t;}
+        t=q-w;if(t>=0&&labels[t]===id&&dist[t]>radius&&!owner[t]){owner[t]=key;queue[tail++]=t;}
+        t=q+w;if(t<n&&labels[t]===id&&dist[t]>radius&&!owner[t]){owner[t]=key;queue[tail++]=t;}
+      }
+      if(tail<minCore){for(let i=0;i<tail;i++)owner[queue[i]]=-1;}
+      else regionCores.set(id,(regionCores.get(id)||0)+1);
+    }
+    // Propagate core ownership into narrow connections, within each current region only.
+    let head=0,tail=0;
+    for(let p=0;p<n;p++){if(owner[p]>0&&regionCores.get(labels[p])>1)queue[tail++]=p;else owner[p]=0;}
+    if(!tail)return [];
+    const buckets=new Map(),cell=Math.max(20,radius*3);
+    const meet=(a,b)=>{
+      const oa=owner[a],ob=owner[b];if(!oa||!ob||oa===ob||labels[a]!==labels[b]||dist[a]>radius||dist[b]>radius)return;
+      const x=(a%w+b%w)/2+.5,y=(Math.floor(a/w)+Math.floor(b/w))/2+.5;
+      const key=Math.min(oa,ob)+':'+Math.max(oa,ob)+':'+Math.floor(x/cell)+':'+Math.floor(y/cell);
+      const score=Math.min(dist[a],dist[b]),old=buckets.get(key);
+      if(!old||score>old.score)buckets.set(key,{x,y,score,r:Math.max(6,Math.min(radius*1.5,score+4))});
+    };
+    while(head<tail){const p=queue[head++],id=labels[p],x=p%w;
+      const visit=q=>{if(labels[q]!==id)return;if(!owner[q]){owner[q]=owner[p];queue[tail++]=q;}else meet(p,q);};
+      if(x)visit(p-1);if(x<w-1)visit(p+1);if(p>=w)visit(p-w);if(p<n-w)visit(p+w);
+    }
+    const result=[];
+    for(const c of [...buckets.values()].sort((a,b)=>b.score-a.score)){
+      if(result.some(p=>Math.hypot(p.x-c.x,p.y-c.y)<cell*.85))continue;
+      result.push(c);if(result.length>=limit)break;
+    }
+    return result;
+  }
   // Local gap repair: extend only a short distance toward existing boundaries.
   // It changes region membership, not visible line art or existing paint.
   repairGap(a,b){
