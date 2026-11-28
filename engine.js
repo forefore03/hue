@@ -297,7 +297,7 @@ export class ColoringEngine {
   // An independent transparent effect layer keeps fill and texture editable.
   startStroke(id,color,kind,radius,strength){
     if(!id||this.stroke)return false;
-    this.stroke={id,rgb:[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)),kind,r:Math.max(.5,Math.min(180,radius)),strength:Math.max(.01,Math.min(1,strength)),before:new Map(),dirty:null};
+    this.stroke={id,rgb:[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)),kind,r:Math.max(.5,Math.min(180,radius)),strength:Math.max(.01,Math.min(1,strength)),before:new Map(),dirty:null,last:null};
     return true;
   }
   markDirty(s,x,y){
@@ -356,9 +356,49 @@ export class ColoringEngine {
       this.blendPixel(s,xx,yy,a);
     }
   }
+  // Directional strands, clipped to the same region as all other brushes.
+  furDab(s,x,y,amount,dx,dy){
+    const r=s.r;if(r<1.5){this.blendPixel(s,Math.floor(x),Math.floor(y),amount*.7);return;}
+    const d=Math.hypot(dx,dy);if(d<.01)return;
+    const ux=dx/d,uy=dy/d,n=Math.min(24,Math.max(3,Math.round(r*.65)));
+    for(let j=0;j<n;j++){
+      const offset=(Math.random()*2-1)*r*.72,along=(Math.random()-.5)*r*.35,len=Math.min(r*.95,Math.sqrt(Math.max(0,r*r-offset*offset)))*(.5+Math.random()*.5),bend=(Math.random()-.5)*Math.min(3,r*.13);
+      const steps=Math.max(2,Math.ceil(len*2)),opacity=amount*(.13+Math.random()*.35);
+      for(let k=0;k<=steps;k++){
+        const t=k/steps,a=along+(t-.5)*len*2,b=offset+bend*Math.sin(t*Math.PI);
+        const px=x+ux*a-uy*b,py=y+uy*a+ux*b;
+        if((px-x)**2+(py-y)**2>r*r)continue;
+        const ix=Math.floor(px),iy=Math.floor(py),fx=px-ix,fy=py-iy,alpha=opacity*Math.sin(Math.PI*t)**.65;
+        for(let oy=0;oy<=1;oy++)for(let ox=0;ox<=1;ox++){
+          const xx=ix+ox,yy=iy+oy;if((xx+.5-x)**2+(yy+.5-y)**2>r*r)continue;
+          this.blendPixel(s,xx,yy,alpha*(ox?fx:1-fx)*(oy?fy:1-fy));
+        }
+      }
+    }
+  }
+  // Blend only existing effect pigment, using premultiplied alpha so clear pixels do not introduce black.
+  smudgeDab(s,x,y,amount,dx,dy){
+    const r=s.r,d=Math.hypot(dx,dy);if(d<.01||r<1)return;
+    const {w,h,labels}=this,data=this.effectData.data,ux=dx/d,uy=dy/d,reach=Math.max(1,Math.min(r*.38,d*1.5)),sx=ux*reach,sy=uy*reach;
+    const x0=Math.max(0,Math.floor(x-r)),x1=Math.min(w-1,Math.ceil(x+r)),y0=Math.max(0,Math.floor(y-r)),y1=Math.min(h-1,Math.ceil(y+r));
+    const margin=Math.ceil(reach)+2,ax=Math.max(0,x0-margin),ay=Math.max(0,y0-margin),bx=Math.min(w-1,x1+margin),by=Math.min(h-1,y1+margin),sw=bx-ax+1,sh=by-ay+1,copy=new Uint8ClampedArray(sw*sh*4);
+    for(let yy=ay;yy<=by;yy++)copy.set(data.subarray((yy*w+ax)*4,(yy*w+bx+1)*4),(yy-ay)*sw*4);
+    for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){
+      const p=yy*w+xx,q=((xx+.5-x)**2+(yy+.5-y)**2)/(r*r);if(q>=1||labels[p]!==s.id)continue;
+      let ar=0,ag=0,ab=0,aa=0,n=0;
+      // Three nearby samples behind the movement, never across a line.
+      for(let k=-1;k<=1;k++){const tx=Math.round(xx-sx-uy*k),ty=Math.round(yy-sy+ux*k);if(tx<ax||tx>bx||ty<ay||ty>by||labels[ty*w+tx]!==s.id)continue;const i=((ty-ay)*sw+tx-ax)*4,a=copy[i+3]/255;ar+=copy[i]*a;ag+=copy[i+1]*a;ab+=copy[i+2]*a;aa+=a;n++;}
+      if(!n)continue;const i=p*4,a=data[i+3]/255,t=amount*.55*(1-q)**1.5,na=a*(1-t)+aa/n*t,alpha=Math.round(na*255);
+      const nr=alpha?Math.round((data[i]*a*(1-t)+ar/n*t)/na):0,ng=alpha?Math.round((data[i+1]*a*(1-t)+ag/n*t)/na):0,nb=alpha?Math.round((data[i+2]*a*(1-t)+ab/n*t)/na):0;
+      if(nr===data[i]&&ng===data[i+1]&&nb===data[i+2]&&alpha===data[i+3])continue;
+      if(!s.before.has(p))s.before.set(p,(data[i]|data[i+1]<<8|data[i+2]<<16|data[i+3]<<24)>>>0);
+      data[i]=nr;data[i+1]=ng;data[i+2]=nb;data[i+3]=alpha;this.markDirty(s,xx,yy);
+    }
+  }
   dab(x,y,weight=1){
     const s=this.stroke;if(!s)return;
-    const r=s.r,amount=Math.min(1,s.strength*weight);
+    const r=s.r,amount=Math.min(1,s.strength*weight),last=s.last;s.last={x,y};
+    if(s.kind==='fur'||s.kind==='smudge'){if(last){const dx=x-last.x,dy=y-last.y;if(s.kind==='fur')this.furDab(s,x,y,amount,dx,dy);else this.smudgeDab(s,x,y,amount,dx,dy);}return;}
     // A sub-two-pixel brush still reaches the touched pixel; no random spill at fine scales.
     if(r<1.5){const xx=Math.floor(x),yy=Math.floor(y);if(s.kind==='eraser')this.erasePixel(s,xx,yy,amount);else this.blendPixel(s,xx,yy,amount*(s.kind==='air'?.28:s.kind==='spray'?.40:.85));return;}
     if(s.kind==='pencil'){this.pencilDab(s,x,y,amount);return;}
@@ -374,7 +414,7 @@ export class ColoringEngine {
       const x0=Math.max(0,Math.floor(x-r)),x1=Math.min(this.w-1,Math.ceil(x+r)),y0=Math.max(0,Math.floor(y-r)),y1=Math.min(this.h-1,Math.ceil(y+r));
       for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){
         const q=((xx+.5-x)**2+(yy+.5-y)**2)/(r*r);
-        if(q<1){if(s.kind==='eraser')this.erasePixel(s,xx,yy,s.strength>=1?1:amount*(1-q)**1.5);else this.blendPixel(s,xx,yy,amount*.28*(1-q)**2);}
+        if(q<1){if(s.kind==='eraser')this.erasePixel(s,xx,yy,s.strength>=1?1:amount*(1-q)**1.5);else this.blendPixel(s,xx,yy,amount*.14*(1-q)**3);}
       }
     }
   }
