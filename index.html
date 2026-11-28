@@ -28,16 +28,16 @@ aside::-webkit-scrollbar{display:none}
 .mix-range::-moz-range-track{height:12px;background:var(--track);border-radius:8px}
 .mix-range::-moz-range-thumb{width:20px;height:20px;background:#fff;border:2px solid #777;border-radius:50%}
 </style></head><body>
-<header><div><h1>hue<span>.</span> <small style="font-size:12px;letter-spacing:0;font-weight:400">v0.1.4</small></h1><small>Color your moments.</small></div><div><label class="btn" for="file">도안 불러오기</label> <button id="sample">예제</button><input id="file" type="file" accept="image/png,image/jpeg,image/webp"></div></header>
+<header><div><h1>hue<span>.</span> <small style="font-size:12px;letter-spacing:0;font-weight:400">v0.1.5</small></h1><small>Color your moments.</small></div><div><label class="btn" for="file">도안 불러오기</label> <button id="sample">예제</button><input id="file" type="file" accept="image/png,image/jpeg,image/webp"></div></header>
 <main><aside id="color-rail" aria-label="색상 팔레트"><button id="current-color" aria-label="선택 색상 조정" aria-expanded="false"></button><div class="swatches" id="palette"></div></aside>
-<section><div class="toolbar"><button id="undo">↶ 취소</button><button id="split" aria-pressed="false">영역 나누기</button><button id="zoom" title="확대 및 회전 초기화">맞춤 100%</button><label>선 인식<select id="threshold"><option value="130">약</option><option value="165" selected>보통</option><option value="210">강</option></select></label><label>틈 보정<select id="gap"><option value="0">없음</option><option value="1">약</option><option value="2">강</option></select></label><button id="reanalyze">다시 분석</button></div><div class="stage" id="stage"><canvas id="canvas" aria-label="채색 도안"></canvas><svg id="cut-preview" aria-hidden="true"><line id="cut-line" stroke="#e77935" stroke-width="2.5" stroke-dasharray="5 3" stroke-linecap="round" visibility="hidden"/></svg></div><footer id="status" role="status">도안 준비 중…</footer></section></main><div id="color-shade" hidden></div><div id="color-panel" role="dialog" aria-label="색상 조정" hidden><div class="mix-head"><div id="mix-preview"></div><span id="mix-hex"></span><button id="mix-close">완료</button></div><label class="mix-label" for="mix-t">투명도 <span id="value-t"></span></label><input class="mix-range" type="range" id="mix-t" min="0" max="100" step="1"><label class="mix-label" for="mix-s">채도 <span id="value-s"></span></label><input class="mix-range" type="range" id="mix-s" min="0" max="100" step="1"><label class="mix-label" for="mix-l">밝기 <span id="value-l"></span></label><input class="mix-range" type="range" id="mix-l" min="0" max="100" step="1"></div>
+<section><div class="toolbar"><button id="undo">↶ 취소</button><button id="split" aria-pressed="false">영역 나누기</button><button id="zoom" title="확대 및 회전 초기화">맞춤 100%</button><label>선 인식<select id="threshold"><option value="130">약</option><option value="165" selected>보통</option><option value="210">강</option></select></label><label>틈 보정<select id="gap"><option value="0">없음</option><option value="1">약</option><option value="2">강</option></select></label><button id="reanalyze">다시 분석</button></div><div class="stage" id="stage"><canvas id="canvas" aria-label="채색 도안"></canvas><svg id="cut-preview" aria-hidden="true"><line id="cut-line" stroke="#e77935" stroke-width="2.5" stroke-dasharray="5 3" stroke-linecap="round" visibility="hidden"/></svg></div><footer id="status" role="status">도안 준비 중…</footer></section></main><div id="color-shade" hidden></div><div id="color-panel" role="dialog" aria-label="색상 조정" hidden><div class="mix-head"><div id="mix-preview"></div><span id="mix-hex"></span><button id="mix-close">완료</button></div><label class="mix-label" for="mix-s">채도 <span id="value-s"></span></label><input class="mix-range" type="range" id="mix-s" min="0" max="100" step="1"><label class="mix-label" for="mix-l">밝기 <span id="value-l"></span></label><input class="mix-range" type="range" id="mix-l" min="0" max="100" step="1"></div>
 <script type="module">
 import {ColoringEngine} from './engine.js?v=0.1.2';
 const $=id=>document.getElementById(id);
 const engine=new ColoringEngine($('canvas'));
 const palette=['#d34a43','#e8923c','#e0c341','#7b9b51','#398d85','#487ebc','#9468b0','#cc7399','#98734f','#333333','#ffffff'];
 let selected=palette[0],ready=false,loading=false,splitMode=false;
-let mix={h:0,s:50,l:50,t:0},baseColor=palette[0];
+let mix={h:0,s:50,l:50},baseColor=palette[0];
 function hexToHsl(hex){
  const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255),max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min,l=(max+min)/2;
  let h=0,s=0;
@@ -45,21 +45,20 @@ function hexToHsl(hex){
  return {h:Math.round(h)%360,s:Math.round(s*100),l:Math.round(l*100)};
 }
 function hslToHex(h,s,l){s/=100;l/=100;const a=s*Math.min(l,1-l);const f=n=>{const k=(n+h/30)%12;return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)))).toString(16).padStart(2,'0');};return '#'+f(0)+f(8)+f(4);}
-function effectiveColor(){const c=hslToHex(mix.h,mix.s,mix.l),t=mix.t/100;return '#'+[1,3,5].map(i=>Math.round(parseInt(c.slice(i,i+2),16)*(1-t)+255*t).toString(16).padStart(2,'0')).join('');}
+
 function syncColor(){ $('current-color').style.setProperty('--color',selected);$('mix-preview').style.background=selected;$('mix-hex').textContent=selected.toUpperCase();for(const b of $('palette').children)b.classList.toggle('on',b.dataset.color===baseColor); }
-function syncMix(){const {h,s,l}=mix;for(const k of ['t','s','l']){$('mix-'+k).value=mix[k];$('value-'+k).textContent=mix[k]+'%';}
- $('mix-t').style.setProperty('--track','linear-gradient(to right,'+hslToHex(h,s,l)+',#fff)');
+function syncMix(){const {h,s,l}=mix;for(const k of ['s','l']){$('mix-'+k).value=mix[k];$('value-'+k).textContent=mix[k]+'%';}
  $('mix-s').style.setProperty('--track','linear-gradient(to right,hsl('+h+',0%,'+l+'%),hsl('+h+',100%,'+l+'%))');
  $('mix-l').style.setProperty('--track','linear-gradient(to right,#000,hsl('+h+','+s+'%,50%),#fff)');
 }
-function selectColor(c){if(splitMode)setSplit(false);baseColor=c;selected=c;mix={...hexToHsl(c),t:0};syncColor();syncMix();}
+function selectColor(c){if(splitMode)setSplit(false);baseColor=c;selected=c;mix=hexToHsl(c);syncColor();syncMix();}
 for(const c of palette){const b=document.createElement('button');b.className='swatch';b.style.setProperty('--color',c);b.dataset.color=c;b.title=c;b.setAttribute('aria-label',c);b.onclick=()=>selectColor(c);$('palette').append(b);}
 const panel=$('color-panel'),shade=$('color-shade');
 function positionMix(){if(panel.hidden)return;const r=$('current-color').getBoundingClientRect();panel.style.left=Math.max(8,Math.min(r.right+4,window.innerWidth-panel.offsetWidth-8))+'px';panel.style.top=Math.max(8,Math.min(r.top,window.innerHeight-panel.offsetHeight-8))+'px';}
 function toggleMix(open){if(open&&splitMode)setSplit(false);panel.hidden=!open;shade.hidden=!open;$('current-color').setAttribute('aria-expanded',String(open));if(open){syncMix();positionMix();}}
 $('current-color').onclick=()=>toggleMix(panel.hidden);$('mix-close').onclick=()=>toggleMix(false);shade.onclick=()=>toggleMix(false);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden)toggleMix(false);});window.addEventListener('resize',positionMix);
-for(const k of ['t','s','l'])$('mix-'+k).oninput=e=>{mix[k]=Number(e.target.value);selected=effectiveColor();syncMix();syncColor();};
+for(const k of ['s','l'])$('mix-'+k).oninput=e=>{mix[k]=Number(e.target.value);selected=hslToHex(mix.h,mix.s,mix.l);syncMix();syncColor();};
 selectColor(selected);
 function status(extra=''){ $('status').textContent=engine.regionCount+'개 영역 · '+engine.w+'×'+engine.h+' · '+engine.colors.size+'개 채색'+(extra?' · '+extra:'');$('undo').disabled=!engine.history.length;}
 // Canvas-local viewport: never scale the surrounding interface.
