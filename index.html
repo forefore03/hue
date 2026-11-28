@@ -3,24 +3,29 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f3ef;color:#242424;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}header{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid #dedbd5;gap:10px}h1{font-size:32px;letter-spacing:-2px;margin:0}h1 span{color:#dd7850}small{color:#73716d}button,.btn{background:#fff;border:1px solid #d6d3ce;border-radius:9px;padding:10px 13px;font:inherit;color:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}button:disabled{opacity:.45}main{display:flex;height:calc(100dvh - 72px);min-height:320px}aside{width:86px;flex-shrink:0;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:10px;overflow:auto;border-right:1px solid #dedbd5}.swatches{display:grid;grid-template-columns:repeat(2,32px);gap:7px}.swatch{width:32px;height:32px;padding:0;border-radius:50%;border:1px solid #aaa6}.swatch.on{outline:2px solid #333;outline-offset:2px}input[type=color]{width:60px;height:38px;background:none;border:0;padding:0}section{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}.toolbar{padding:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}.toolbar label{display:flex;gap:5px;align-items:center;font-size:13px}.toolbar select{font:inherit;padding:7px;background:white;border:1px solid #ccc;border-radius:8px}.stage{flex:1;overflow:auto;padding:12px;text-align:center;background:#e5e2dc;overscroll-behavior:contain}.stage canvas{background:white;display:block;margin:auto;box-shadow:0 2px 10px #0002;cursor:crosshair;touch-action:manipulation}footer{padding:7px 12px;color:#666;font-size:13px;line-height:1.4}#file{display:none}@media(max-width:600px){header{padding:8px}header small{display:none}main{height:calc(100dvh - 60px)}aside{width:76px;padding:8px 4px}.swatches{grid-template-columns:repeat(2,28px)}.swatch{width:28px;height:28px}.toolbar{gap:5px}.toolbar button{padding:7px;font-size:13px}}
 .stage{position:relative;overflow:hidden;padding:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;min-height:0}.stage canvas{position:absolute;left:0;top:0;margin:0;transform-origin:0 0;touch-action:none;max-width:none;max-height:none}body{overscroll-behavior:none}
+#split[aria-pressed=true]{background:#dd7850;color:#fff;border-color:#dd7850}#cut-preview{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}.stage.splitting canvas{cursor:crosshair}
 </style></head><body>
-<header><div><h1>hue<span>.</span> <small style="font-size:12px;letter-spacing:0;font-weight:400">v0.1.1</small></h1><small>Color your moments.</small></div><div><label class="btn" for="file">도안 불러오기</label> <button id="sample">예제</button><input id="file" type="file" accept="image/png,image/jpeg,image/webp"></div></header>
+<header><div><h1>hue<span>.</span> <small style="font-size:12px;letter-spacing:0;font-weight:400">v0.1.2</small></h1><small>Color your moments.</small></div><div><label class="btn" for="file">도안 불러오기</label> <button id="sample">예제</button><input id="file" type="file" accept="image/png,image/jpeg,image/webp"></div></header>
 <main><aside><small>색상</small><div class="swatches" id="palette"></div><input type="color" id="custom" value="#b86c55" aria-label="직접 색상 선택"><small>직접 선택</small></aside>
-<section><div class="toolbar"><button id="undo">↶ 취소</button><button id="zoom" title="확대 및 회전 초기화">맞춤 100%</button><label>선 인식<select id="threshold"><option value="130">약</option><option value="165" selected>보통</option><option value="210">강</option></select></label><label>틈 보정<select id="gap"><option value="0">없음</option><option value="1">약</option><option value="2">강</option></select></label><button id="reanalyze">다시 분석</button></div><div class="stage" id="stage"><canvas id="canvas" aria-label="채색 도안"></canvas></div><footer id="status" role="status">도안 준비 중…</footer></section></main>
+<section><div class="toolbar"><button id="undo">↶ 취소</button><button id="split" aria-pressed="false">영역 나누기</button><button id="zoom" title="확대 및 회전 초기화">맞춤 100%</button><label>선 인식<select id="threshold"><option value="130">약</option><option value="165" selected>보통</option><option value="210">강</option></select></label><label>틈 보정<select id="gap"><option value="0">없음</option><option value="1">약</option><option value="2">강</option></select></label><button id="reanalyze">다시 분석</button></div><div class="stage" id="stage"><canvas id="canvas" aria-label="채색 도안"></canvas><svg id="cut-preview" aria-hidden="true"><line id="cut-line" stroke="#e77935" stroke-width="2.5" stroke-dasharray="5 3" stroke-linecap="round" visibility="hidden"/></svg></div><footer id="status" role="status">도안 준비 중…</footer></section></main>
 <script type="module">
-import {ColoringEngine} from './engine.js';
+import {ColoringEngine} from './engine.js?v=0.1.2';
 const $=id=>document.getElementById(id);
 const engine=new ColoringEngine($('canvas'));
 const palette=['#b86c55','#e39b7e','#bfa66a','#efd69b','#798b61','#adc294','#426d70','#86b1bb','#5578a1','#a5bfda','#907a9e','#c5aed5','#775e4c','#c7b39c','#454545','#ffffff'];
-let selected=palette[0],ready=false,loading=false;
-function selectColor(c){selected=c;$('custom').value=c;for(const b of $('palette').children)b.classList.toggle('on',b.dataset.color===c);}
+let selected=palette[0],ready=false,loading=false,splitMode=false;
+function selectColor(c){if(splitMode)setSplit(false);selected=c;$('custom').value=c;for(const b of $('palette').children)b.classList.toggle('on',b.dataset.color===c);}
 for(const c of palette){const b=document.createElement('button');b.className='swatch';b.style.background=c;b.dataset.color=c;b.title=c;b.setAttribute('aria-label',c);b.onclick=()=>selectColor(c);$('palette').append(b);}
 $('custom').oninput=e=>selectColor(e.target.value);selectColor(selected);
 function status(extra=''){ $('status').textContent=engine.regionCount+'개 영역 · '+engine.w+'×'+engine.h+' · '+engine.colors.size+'개 채색'+(extra?' · '+extra:'');$('undo').disabled=!engine.history.length;}
 // Canvas-local viewport: never scale the surrounding interface.
 const stage=$('stage'),canvas=$('canvas');
 const view={x:0,y:0,scale:1,angle:0,base:1,w:0,h:0};
-const points=new Map();let gesture=null,blocked=false,tap=null;
+const points=new Map();let gesture=null,blocked=false,tap=null,cut=null;
+function hideCut(){cut=null;$('cut-line').setAttribute('visibility','hidden');}
+function showCut(a,b){const l=$('cut-line');l.setAttribute('x1',a.x);l.setAttribute('y1',a.y);l.setAttribute('x2',b.x);l.setAttribute('y2',b.y);l.setAttribute('visibility','visible');}
+function setSplit(on){splitMode=on;hideCut();$('split').setAttribute('aria-pressed',String(on));stage.classList.toggle('splitting',on);if(ready)status(on?'나눌 경계 양쪽 선을 가로질러 짧게 드래그하세요.':'채색 모드');}
+$('split').onclick=()=>{if(ready&&!loading)setSplit(!splitMode);};
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 function local(e){const r=stage.getBoundingClientRect();return {x:e.clientX-r.left-stage.clientLeft,y:e.clientY-r.top-stage.clientTop};}
 function imagePoint(p){const dx=p.x-view.x,dy=p.y-view.y,c=Math.cos(view.angle),s=Math.sin(view.angle);return {x:(c*dx+s*dy)/view.scale+engine.w/2,y:(-s*dx+c*dy)/view.scale+engine.h/2};}
@@ -40,7 +45,7 @@ function fit(reset=false){
   Object.assign(view,{base,w,h});drawView();
 }
 function pair(){const [a,b]=Array.from(points.values());return {mid:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},dist:Math.max(1,Math.hypot(b.x-a.x,b.y-a.y)),angle:Math.atan2(b.y-a.y,b.x-a.x)};}
-function beginGesture(){const p=pair();gesture={...p,scale:view.scale,rotation:view.angle,anchor:imagePoint(p.mid)};blocked=true;tap=null;}
+function beginGesture(){const p=pair();gesture={...p,scale:view.scale,rotation:view.angle,anchor:imagePoint(p.mid)};blocked=true;tap=null;hideCut();}
 function moveGesture(){
   if(points.size!==2||!gesture)return;
   const p=pair(),g=gesture;
@@ -55,22 +60,25 @@ stage.addEventListener('pointerdown',e=>{
   if(!ready||loading||(e.pointerType==='mouse'&&e.button!==0))return;
   e.preventDefault();const p=local(e);points.set(e.pointerId,p);
   try{stage.setPointerCapture(e.pointerId);}catch{}
-  if(points.size===1){blocked=false;tap={...p,id:e.pointerId};}
+  if(points.size===1){blocked=false;tap={...p,id:e.pointerId};if(splitMode){cut={...p,id:e.pointerId};showCut(p,p);}}
   else if(points.size===2)beginGesture();
-  else{blocked=true;gesture=null;tap=null;}
+  else{blocked=true;gesture=null;tap=null;hideCut();}
 });
 stage.addEventListener('pointermove',e=>{
   if(!points.has(e.pointerId))return;e.preventDefault();const p=local(e);points.set(e.pointerId,p);
   if(points.size===2)moveGesture();
+  else if(cut&&cut.id===e.pointerId&&!blocked){showCut(cut,p);}
   else if(tap&&Math.hypot(p.x-tap.x,p.y-tap.y)>8){blocked=true;tap=null;}
 });
 function finish(e,cancel=false){
   if(!points.has(e.pointerId))return;e.preventDefault();
-  const p=local(e),shouldPaint=!cancel&&!blocked&&points.size===1&&tap&&tap.id===e.pointerId&&Math.hypot(p.x-tap.x,p.y-tap.y)<=8&&ready&&!loading;
+  const p=local(e),shouldPaint=!splitMode&&!cancel&&!blocked&&points.size===1&&tap&&tap.id===e.pointerId&&Math.hypot(p.x-tap.x,p.y-tap.y)<=8&&ready&&!loading;
+  const start=splitMode&&!cancel&&!blocked&&points.size===1&&cut&&cut.id===e.pointerId&&Math.hypot(p.x-cut.x,p.y-cut.y)>=5&&ready&&!loading?cut:null;hideCut();
   points.delete(e.pointerId);tap=null;
   if(points.size===2)beginGesture();
   else gesture=null;
-  if(shouldPaint)paintAt(p);
+  if(start){const ok=engine.split(imagePoint(start),imagePoint(p));if(ok){setSplit(false);status('영역 분리 완료 · 이제 따로 채색하세요.');}else status('분리되지 않았습니다. 양쪽 검은 선을 완전히 가로질러 보세요.');}
+  else if(shouldPaint)paintAt(p);
   if(!points.size)blocked=false;
 }
 stage.addEventListener('pointerup',e=>finish(e));
@@ -80,8 +88,8 @@ for(const name of ['gesturestart','gesturechange','gestureend','contextmenu'])st
 
 function analyze(){engine.analyze(Number($('threshold').value),Number($('gap').value));status();}
 function decode(src){return new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=src;});}
-async function load(src){if(loading)return;loading=true;$('status').textContent='도안 영역 분석 중…';try{const img=await decode(src);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));engine.load(img);analyze();ready=true;points.clear();gesture=null;tap=null;blocked=false;fit(true);}catch(e){$('status').textContent='도안을 읽지 못했습니다. JPG 또는 PNG를 확인해 주세요.';console.error(e);}finally{loading=false;}}
-function confirmReplace(){return !ready||!engine.colors.size||confirm('현재 채색한 내용은 저장되지 않습니다. 계속할까요?');}
+async function load(src){if(loading)return;loading=true;$('status').textContent='도안 영역 분석 중…';try{const img=await decode(src);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));engine.load(img);analyze();ready=true;points.clear();gesture=null;tap=null;blocked=false;setSplit(false);fit(true);}catch(e){$('status').textContent='도안을 읽지 못했습니다. JPG 또는 PNG를 확인해 주세요.';console.error(e);}finally{loading=false;}}
+function confirmReplace(){return !ready||(!engine.colors.size&&!engine.history.length)||confirm('현재 채색과 영역 나누기는 저장되지 않습니다. 계속할까요?');}
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||loading||!confirmReplace())return;const url=URL.createObjectURL(f);try{await load(url);}finally{URL.revokeObjectURL(url);}};
 function sampleSvg(){
 let s='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900"><rect width="1200" height="900" fill="white"/><g fill="white" stroke="#111" stroke-width="3" stroke-linejoin="round">';
@@ -103,7 +111,7 @@ s+='</g></svg>';return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s)
 $('sample').onclick=()=>{if(!loading&&confirmReplace())load(sampleSvg());};
 
 $('undo').onclick=()=>{if(ready&&!loading){engine.undo();status();}};
-$('reanalyze').onclick=()=>{if(!ready||loading||!confirmReplace())return;analyze();};
+$('reanalyze').onclick=()=>{if(!ready||loading||!confirmReplace())return;analyze();setSplit(false);};
 $('zoom').onclick=()=>{if(ready&&!loading)fit(true);};
 window.addEventListener('resize',()=>fit());new ResizeObserver(()=>fit()).observe(stage);load(sampleSvg());
 </script></body></html>
