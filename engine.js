@@ -315,9 +315,9 @@ export class ColoringEngine {
     d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=na;this.markDirty(s,x,y);
   }
   erasePixel(s,x,y,a){
-    if(x<0||y<0||x>=this.w||y>=this.h)return;
+    if(x<0||y<0||x>=this.w||y>=this.h||a<.001)return;
     const p=y*this.w+x;if(this.labels[p]!==s.id)return;
-    const d=this.effectData.data,i=p*4,old=d[i+3],initial=s.before.has(p)?s.before.get(p)>>>24:old,next=Math.min(old,Math.round(initial*(1-Math.max(0,Math.min(1,a)))));
+    const d=this.effectData.data,i=p*4,old=d[i+3],next=Math.max(0,old-Math.max(1,Math.round(old*Math.max(0,Math.min(1,a)))));
     if(old===next)return;
     if(!s.before.has(p))s.before.set(p,(d[i]|d[i+1]<<8|d[i+2]<<16|d[i+3]<<24)>>>0);
     d[i+3]=next;if(!next)d[i]=d[i+1]=d[i+2]=0;this.markDirty(s,x,y);
@@ -374,7 +374,7 @@ export class ColoringEngine {
       const x0=Math.max(0,Math.floor(x-r)),x1=Math.min(this.w-1,Math.ceil(x+r)),y0=Math.max(0,Math.floor(y-r)),y1=Math.min(this.h-1,Math.ceil(y+r));
       for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){
         const q=((xx+.5-x)**2+(yy+.5-y)**2)/(r*r);
-        if(q<1){if(s.kind==='eraser')this.erasePixel(s,xx,yy,amount*(1-q)**1.5);else this.blendPixel(s,xx,yy,amount*.28*(1-q)**2);}
+        if(q<1){if(s.kind==='eraser')this.erasePixel(s,xx,yy,s.strength>=1?1:amount*(1-q)**1.5);else this.blendPixel(s,xx,yy,amount*.28*(1-q)**2);}
       }
     }
   }
