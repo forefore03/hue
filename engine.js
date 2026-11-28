@@ -5,7 +5,7 @@ export class ColoringEngine {
     this.source=document.createElement('canvas');
     this.paint=document.createElement('canvas');
     this.effects=document.createElement('canvas');
-    this.colors=new Map(); this.history=[];this.redoHistory=[];this.referencePixels=null;
+    this.colors=new Map(); this.history=[];this.redoHistory=[];this.referencePixels=null;this.pendingCuts=new Set();
   }
   load(image) {
     this.referencePixels=null;
@@ -56,7 +56,7 @@ export class ColoringEngine {
     }
     offsets[id+1]=tail;
     this.labels=labels;this.pixels=pixels;this.offsets=offsets;
-    this.regionCount=id;this.colors.clear();this.history=[];this.redoHistory=[];this.overrides=new Map();
+    this.pendingCuts=new Set();this.regionCount=id;this.colors.clear();this.history=[];this.redoHistory=[];this.overrides=new Map();
     this.layer=this.paint.getContext('2d').createImageData(w,h);
     this.layer.data.fill(255);
     this.effectData=this.effects.getContext('2d').createImageData(w,h);this.stroke=null;
@@ -66,14 +66,14 @@ export class ColoringEngine {
   }
   snapshot(){
     return {version:1,w:this.w,h:this.h,gray:this.gray.slice(),labels:this.labels.slice(),
-      fill:this.layer.data.slice(),effects:this.effectData.data.slice(),colors:Array.from(this.colors.entries()),regionCount:this.regionCount};
+      fill:this.layer.data.slice(),effects:this.effectData.data.slice(),colors:Array.from(this.colors.entries()),regionCount:this.regionCount,pendingCuts:Array.from(this.pendingCuts)};
   }
   restore(s){
     this.referencePixels=null;
     const {w,h}=s,n=w*h;
     if(s.version!==1||!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>1800||h>1800||s.gray.length!==n||s.labels.length!==n||s.fill.length!==n*4||s.effects.length!==n*4||!Number.isInteger(s.regionCount)||s.regionCount<0||s.regionCount>n)throw Error('Invalid project');
     this.w=w;this.h=h;this.gray=new Uint8Array(s.gray);this.labels=new Int32Array(s.labels);
-    this.regionCount=s.regionCount;this.colors=new Map(s.colors);this.history=[];this.redoHistory=[];this.overrides=new Map();this.stroke=null;
+    this.pendingCuts=new Set((s.pendingCuts||[]).filter(p=>Number.isInteger(p)&&p>=0&&p<n&&this.labels[p]));this.regionCount=s.regionCount;this.colors=new Map(s.colors);this.history=[];this.redoHistory=[];this.overrides=new Map();this.stroke=null;
     for(const c of [this.canvas,this.source,this.paint,this.effects]){c.width=w;c.height=h;}
     const ctx=this.source.getContext('2d'),img=ctx.createImageData(w,h);
     for(let i=0;i<n;i++){const p=i*4;img.data[p]=img.data[p+1]=img.data[p+2]=this.gray[i];img.data[p+3]=255;}
@@ -129,7 +129,7 @@ export class ColoringEngine {
   // Find narrow connections between substantial interiors of the same current region.
   // Advisory only: narrow intentional passages can also be candidates.
   findGapCandidates(radius=8,limit=40){
-    const {w,h,labels}=this,n=w*h;if(!labels||!n)return [];
+    const {w,h}=this,n=w*h;if(!this.labels||!n)return [];const labels=this.pendingCuts.size?this.labels.slice():this.labels;for(const p of this.pendingCuts)labels[p]=0;
     radius=Math.max(2,Math.min(16,Math.round(radius)));
     const dist=new Uint8Array(n),cap=radius+1;
     // Capped Manhattan distance; treat already repaired region boundaries as walls too.
@@ -168,7 +168,7 @@ export class ColoringEngine {
       const x=(a%w+b%w)/2+.5,y=(Math.floor(a/w)+Math.floor(b/w))/2+.5;
       const key=Math.min(oa,ob)+':'+Math.max(oa,ob)+':'+Math.floor(x/cell)+':'+Math.floor(y/cell);
       const score=Math.min(dist[a],dist[b]),old=buckets.get(key);
-      if(!old||score>old.score)buckets.set(key,{x,y,score,r:Math.max(6,Math.min(radius*1.5,score+4))});
+      if(!old||score>old.score)buckets.set(key,{x,y,score,r:Math.max(6,Math.min(radius*1.5,score+4)),axis:a%w!==b%w?Math.PI/2:0});
     };
     while(head<tail){const p=queue[head++],id=labels[p],x=p%w;
       const visit=q=>{if(labels[q]!==id)return;if(!owner[q]){owner[q]=owner[p];queue[tail++]=q;}else meet(p,q);};
@@ -180,6 +180,24 @@ export class ColoringEngine {
       result.push(c);if(result.length>=limit)break;
     }
     return result;
+  }
+  // Find a short bridge between opposite walls near the detected bottleneck.
+  autoRepairGap(candidate){
+    if(this.stroke||!candidate)return false;
+    const {x,y}=candidate,limit=26,step=.5;
+    const at=(x,y)=>{const xx=Math.floor(x),yy=Math.floor(y);if(xx<0||yy<0||xx>=this.w||yy>=this.h)return 0;const p=yy*this.w+xx;return this.pendingCuts.has(p)?0:this.labels[p];};
+    let best=null;
+    for(const oy of [0,-1,1,-2,2])for(const ox of [0,-1,1,-2,2]){
+      const cx=x+ox,cy=y+oy,id=at(cx,cy);if(!id)continue;
+      for(let k=0;k<24;k++){
+        const t=k*Math.PI/24,ux=Math.cos(t),uy=Math.sin(t);
+        const ray=dir=>{for(let d=step;d<=limit;d+=step){const q={x:cx+ux*d*dir,y:cy+uy*d*dir};if(at(q.x,q.y)!==id)return{...q,d};}return null;};
+        const a=ray(-1),b=ray(1);if(!a||!b||a.d+b.d<2||a.d+b.d>32||Math.min(a.d,b.d)<1)continue;
+        const cost=a.d+b.d+Math.abs(a.d-b.d)*.45+Math.hypot(ox,oy)*2+(Number.isFinite(candidate.axis)?Math.abs(Math.sin(t-candidate.axis))*1.5:0);
+        if(!best||cost<best.cost)best={a,b,cost};
+      }
+    }
+    return best?this.split(best.a,best.b,true):false;
   }
   // Local gap repair: extend only a short distance toward existing boundaries.
   // It changes region membership, not visible line art or existing paint.
@@ -198,11 +216,11 @@ export class ColoringEngine {
     };
     const start=snap(a,-1),end=snap(b,1);
     if(!start||!end)return false;
-    return this.split(start,end);
+    return this.split(start,end,true);
   }
   // Split a connected region using an invisible straight cut. Original pixels
   // and existing paint are preserved; only the region index is changed.
-  split(a,b){
+  split(a,b,allowPending=false){
     const {w,h,labels}=this,n=w*h;
     const dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
     if(length<2||length>Math.hypot(w,h)*2)return false;
@@ -218,7 +236,9 @@ export class ColoringEngine {
     let target=0,max=0;for(const [id,num] of counts)if(num>max){target=id;max=num;}
     if(!target)return false;
     const old=this.members(target),oldOverride=this.overrides.get(target),marks=new Int32Array(n),queue=new Int32Array(old.length);
-    for(const p of crossed)if(labels[p]===target)marks[p]=-1;
+    const added=[];for(const p of crossed)if(labels[p]===target){marks[p]=-1;if(!this.pendingCuts.has(p))added.push(p);}
+    if(!added.length&&allowPending)return false;
+    const previousPending=[];for(const p of this.pendingCuts)if(labels[p]===target){marks[p]=-1;previousPending.push(p);}
     const near=(p,fn)=>{const x=p%w;if(x)fn(p-1);if(x<w-1)fn(p+1);if(p>=w)fn(p-w);if(p<n-w)fn(p+w);};
     let count=0;
     const groups=[null];
@@ -230,7 +250,7 @@ export class ColoringEngine {
       }
       groups.push([]);
     }
-    if(count<2)return false;
+    if(count<2){if(!allowPending||!added.length||count===0)return false;for(const p of added)this.pendingCuts.add(p);this.record({type:'pending-cut',added});return true;}
     // Assign cut pixels back to the nearest component to avoid white stripes.
     let head=0,tail=0;
     for(const p of old)if(marks[p]>0)near(p,q=>{if(labels[q]===target&&marks[q]===-1){marks[q]=marks[p];queue[tail++]=q;}});
@@ -244,7 +264,8 @@ export class ColoringEngine {
       for(const p of members)labels[p]=id;
       if(color!=='#ffffff')this.colors.set(id,color);
     }
-    this.record({type:'split',id:target,old,oldOverride,oldCount,ids,color});
+    for(const p of previousPending)this.pendingCuts.delete(p);
+    this.record({type:'split',id:target,old,oldOverride,oldCount,ids,color,previousPending});
     return true;
   }
   // An independent transparent effect layer keeps fill and texture editable.
@@ -369,7 +390,10 @@ export class ColoringEngine {
       last.after=this.captureEffect(last.before.keys());this.restoreEffect(last.before);
     }else if(last.type==='reset'){
       this.setColor(last.id,last.color,false);this.restoreEffect(last.before);
+    }else if(last.type==='pending-cut'){
+      for(const p of last.added)this.pendingCuts.delete(p);
     }else if(last.type==='split'){
+      for(const p of last.previousPending||[])this.pendingCuts.add(p);
       last.groups=last.ids.map(id=>this.overrides.get(id));
       for(const id of last.ids){this.overrides.delete(id);this.colors.delete(id);}
       if(last.oldOverride)this.overrides.set(last.id,last.oldOverride);
@@ -387,7 +411,10 @@ export class ColoringEngine {
       this.restoreEffect(last.after);delete last.after;
     }else if(last.type==='reset'){
       this.setColor(last.id,last.nextColor??'#ffffff',false);this.restoreEffect(new Map(Array.from(last.before.keys(),p=>[p,0])));
+    }else if(last.type==='pending-cut'){
+      for(const p of last.added)this.pendingCuts.add(p);
     }else if(last.type==='split'){
+      for(const p of last.previousPending||[])this.pendingCuts.delete(p);
       for(let i=0;i<last.ids.length;i++){
         const id=last.ids[i],members=last.groups[i];this.overrides.set(id,members);
         for(const p of members)this.labels[p]=id;
