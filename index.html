@@ -36,15 +36,41 @@ aside::-webkit-scrollbar{display:none}
 #brush-panel input{--track:linear-gradient(to right,#e5e2dc,#6b6b6b)}
 #brush-panel .mix-head{justify-content:space-between}
 #brush-done{padding:7px 10px;font-size:13px}
+
+/* One-row workspace chrome; all common actions use consistent SVG icons. */
+body{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+header{height:50px;min-height:50px;padding:0 8px;gap:5px;flex:none}
+header h1{font-size:25px;white-space:nowrap;line-height:1}
+header h1 small{display:inline!important;font-size:10px!important;letter-spacing:0;margin-left:2px}
+header .top-tools{display:flex;align-items:center;gap:0;min-width:0}
+.tool{width:40px;height:42px;flex:none;padding:0;background:transparent;border:0;border-radius:8px;color:#444}
+.tool.active,#split[aria-pressed=true]{background:#e9e3dc;color:#c3653c}
+.tool:disabled{opacity:.28}
+#save.saved{color:#61866a}#save.error{color:#b34d38}
+main{flex:1;min-height:0;height:auto}
+footer{font-size:11px;padding:3px 8px;min-height:18px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#more-panel,#gallery-panel{position:fixed;z-index:41;background:white;border:1px solid #ddd8d0;border-radius:12px;box-shadow:0 8px 32px #0003;padding:14px;max-height:calc(100dvh - 70px);overflow:auto}
+#more-panel{right:8px;top:52px;width:min(275px,calc(100vw - 16px))}
+#more-panel label{display:flex;align-items:center;justify-content:space-between;margin:10px 0;font-size:14px}
+#more-panel button{width:100%;margin-top:6px}
+#gallery-panel{top:52px;left:50%;transform:translateX(-50%);width:min(440px,calc(100vw - 16px))}
+#menu-shade{position:fixed;inset:0;z-index:40;background:#0001}
+#more-panel[hidden],#gallery-panel[hidden],#menu-shade[hidden]{display:none}
+.project-row{width:100%;display:flex;text-align:left;justify-content:space-between;gap:8px;padding:10px;border:0;border-bottom:1px solid #eee;border-radius:0}
+.project-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-row small{font-size:11px;white-space:nowrap}
+@media(max-width:430px){.tool{width:34px}header h1{font-size:21px}header h1 small{font-size:9px!important}header{padding:0 4px}}
 </style></head><body>
-<header><div><h1>hue<span>.</span> <small style="font-size:12px;letter-spacing:0;font-weight:400">v0.1.6</small></h1><small>Color your moments.</small></div><div><label class="btn" for="file">도안 불러오기</label> <button id="sample">예제</button><input id="file" type="file" accept="image/png,image/jpeg,image/webp"></div></header>
-<main><aside id="color-rail" aria-label="색상 팔레트"><button id="current-color" aria-label="선택 색상 조정" aria-expanded="false"></button><div class="swatches" id="palette"></div></aside>
-<section><div class="toolbar"><button id="undo">↶ 취소</button><button id="brush-menu" aria-expanded="false">채우기 ▾</button><button id="split" aria-pressed="false">영역 나누기</button><button id="zoom" title="확대 및 회전 초기화">맞춤 100%</button><label>선 인식<select id="threshold"><option value="130">약</option><option value="165" selected>보통</option><option value="210">강</option></select></label><label>틈 보정<select id="gap"><option value="0">없음</option><option value="1">약</option><option value="2">강</option></select></label><button id="reanalyze">다시 분석</button></div><div class="stage" id="stage"><canvas id="canvas" aria-label="채색 도안"></canvas><svg id="cut-preview" aria-hidden="true"><line id="cut-line" stroke="#e77935" stroke-width="2.5" stroke-dasharray="5 3" stroke-linecap="round" visibility="hidden"/></svg></div><footer id="status" role="status">도안 준비 중…</footer></section></main><div id="color-shade" hidden></div><div id="color-panel" role="dialog" aria-label="색상 조정" hidden><div class="mix-head"><div id="mix-preview"></div><span id="mix-hex"></span><button id="mix-close">완료</button></div><label class="mix-label" for="mix-s">채도 <span id="value-s"></span></label><input class="mix-range" type="range" id="mix-s" min="0" max="100" step="1"><label class="mix-label" for="mix-l">밝기 <span id="value-l"></span></label><input class="mix-range" type="range" id="mix-l" min="0" max="100" step="1"></div>
+<header><h1>hue<span>.</span> <small>v0.2.0</small></h1><div class="top-tools"><button class="tool" id="gallery" title="나의 작품" aria-label="나의 작품" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg></button><button class="tool" id="import" title="새 도안" aria-label="새 도안" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button class="tool" id="undo" title="실행 취소" aria-label="실행 취소" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h9a6 6 0 0 1 0 12h-2"/></svg></button><button class="tool" id="brush-menu" title="브러시 선택" aria-label="브러시 선택" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 3 10 10-7 7a2 2 0 0 1-3 0l-5-5a2 2 0 0 1 0-3l7-7m-6 8h14M20 14s-3 3.5-3 5a3 3 0 0 0 6 0c0-1.5-3-5-3-5Z"/></svg></button><button class="tool" id="split" title="영역 나누기" aria-label="영역 나누기" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 12 12M8 16l12-12"/></svg></button><button class="tool" id="zoom" title="화면 맞춤" aria-label="화면 맞춤" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg></button><button class="tool" id="save" title="작품 저장" aria-label="작품 저장" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h12l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/></svg></button><button class="tool" id="more" title="더보기" aria-label="더보기" ><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button></div><input id="file" type="file" accept="image/png,image/jpeg,image/webp"></header>
+<main><aside id="color-rail" aria-label="색상 팔레트"><button id="current-color" aria-label="선택 색상 조정" aria-expanded="false"></button><div class="swatches" id="palette"></div></aside><section><div class="stage" id="stage"><canvas id="canvas" aria-label="채색 도안"></canvas><svg id="cut-preview" aria-hidden="true"><line id="cut-line" stroke="#e77935" stroke-width="2.5" stroke-dasharray="5 3" stroke-linecap="round" visibility="hidden"/></svg></div><footer id="status" role="status">도안 준비 중…</footer></section></main><div id="color-shade" hidden></div><div id="color-panel" role="dialog" aria-label="색상 조정" hidden><div class="mix-head"><div id="mix-preview"></div><span id="mix-hex"></span><button id="mix-close">완료</button></div><label class="mix-label" for="mix-s">채도 <span id="value-s"></span></label><input class="mix-range" type="range" id="mix-s" min="0" max="100" step="1"><label class="mix-label" for="mix-l">밝기 <span id="value-l"></span></label><input class="mix-range" type="range" id="mix-l" min="0" max="100" step="1"></div>
 <div id="brush-shade" hidden></div><div id="brush-panel" role="dialog" aria-label="브러시 설정" hidden><div class="mix-head"><strong>브러시</strong><button id="brush-done">완료</button></div><div class="brush-options"><button data-brush="fill" aria-pressed="true">채우기</button><button data-brush="spray" aria-pressed="false">스프레이</button><button data-brush="air" aria-pressed="false">에어브러시</button></div><div id="brush-adjust" hidden><label class="mix-label" for="brush-size">크기 <span id="brush-size-value"></span></label><input class="mix-range" id="brush-size" type="range" min="8" max="260" value="100"><label class="mix-label" for="brush-power">강도 <span id="brush-power-value"></span></label><input class="mix-range" id="brush-power" type="range" min="5" max="100" value="35"></div></div>
+<div id="menu-shade" hidden></div><div id="more-panel" hidden aria-label="설정"><strong>도안 설정</strong><label>선 인식<select id="threshold"><option value="130">약</option><option value="165" selected>보통</option><option value="210">강</option></select></label><label>틈 보정<select id="gap"><option value="0">없음</option><option value="1">약</option><option value="2">강</option></select></label><button id="reanalyze">다시 분석</button><button id="sample">예제 도안</button><button id="export">완성 이미지 내보내기</button></div><div id="gallery-panel" hidden role="dialog" aria-label="나의 작품"><div class="mix-head"><strong>나의 컬러링북</strong><button id="gallery-close" style="margin-left:auto">닫기</button></div><div id="project-list"></div></div>
 <script type="module">
-import {ColoringEngine} from './engine.js?v=0.1.6';
+import {ColoringEngine} from './engine.js?v=0.2.0';
+import {saveProject,getProject,getActive,listProjects,setActive} from './storage.js?v=0.2.0';
 const $=id=>document.getElementById(id);
 const engine=new ColoringEngine($('canvas'));
+const iconMarkup={"fill":"<svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m8 3 10 10-7 7a2 2 0 0 1-3 0l-5-5a2 2 0 0 1 0-3l7-7m-6 8h14M20 14s-3 3.5-3 5a3 3 0 0 0 6 0c0-1.5-3-5-3-5Z\"/></svg>","spray":"<svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"8\" y=\"10\" width=\"9\" height=\"12\" rx=\"2\"/><path d=\"M10 10V5h5v5m0-5h3M3 3h.01M5 6h.01M3 9h.01M21 4h.01\"/></svg>","air":"<svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 19c-2 3-6 3-8 2 2-1 2-4 3-5 1-1 3-1 5 0m-1-1 9-11a2 2 0 0 1 3 3L12 18\"/></svg>"};
 const palette=['#d34a43','#e8923c','#e0c341','#7b9b51','#398d85','#487ebc','#9468b0','#cc7399','#98734f','#333333','#ffffff'];
 let selected=palette[0],ready=false,loading=false,splitMode=false;
 let mix={h:0,s:50,l:50},baseColor=palette[0];
@@ -79,7 +105,7 @@ let brushMode='fill',brushSize=100,brushPower=35,strokePointer=null,lastBrush=nu
 const brushNames={fill:'채우기',spray:'스프레이',air:'에어브러시'};
 const brushPanel=$('brush-panel'),brushShade=$('brush-shade');
 function syncBrush(){
- $('brush-menu').textContent=brushNames[brushMode]+' ▾';$('brush-menu').classList.toggle('active',brushMode!=='fill');
+ $('brush-menu').innerHTML=iconMarkup[brushMode];$('brush-menu').title=brushNames[brushMode];$('brush-menu').setAttribute('aria-label',brushNames[brushMode]+' 선택');$('brush-menu').classList.toggle('active',brushMode!=='fill');
  for(const b of brushPanel.querySelectorAll('[data-brush]'))b.setAttribute('aria-pressed',String(b.dataset.brush===brushMode));
  $('brush-adjust').hidden=brushMode==='fill';$('brush-size-value').textContent=brushSize+' px';$('brush-power-value').textContent=brushPower+'%';
 }
@@ -103,7 +129,7 @@ function moveBrush(p){
  for(let i=1;i<=steps;i++)engine.dab(a.x+(q.x-a.x)*i/steps,a.y+(q.y-a.y)*i/steps);
  lastBrush=q;engine.flushStroke();
 }
-function finishBrush(cancel=false){if(brushTimer!==null)clearInterval(brushTimer);brushTimer=null;if(engine.stroke)engine.endStroke(cancel);strokePointer=null;lastBrush=null;if(ready)status();}
+function finishBrush(cancel=false){if(brushTimer!==null)clearInterval(brushTimer);brushTimer=null;if(engine.stroke){const altered=engine.stroke.before.size>0;engine.endStroke(cancel);if(!cancel&&altered)changed();}strokePointer=null;lastBrush=null;if(ready)status();}
 
 function hideCut(){cut=null;$('cut-line').setAttribute('visibility','hidden');}
 function showCut(a,b){const l=$('cut-line');l.setAttribute('x1',a.x);l.setAttribute('y1',a.y);l.setAttribute('x2',b.x);l.setAttribute('y2',b.y);l.setAttribute('visibility','visible');}
@@ -117,7 +143,7 @@ function drawView(){
   const tx=view.x-c*engine.w/2+s*engine.h/2,ty=view.y-s*engine.w/2-c*engine.h/2;
   canvas.style.width=engine.w+'px';canvas.style.height=engine.h+'px';
   canvas.style.transform='matrix('+[c,s,-s,c,tx,ty].join(',')+')';
-  $('zoom').textContent='맞춤 '+Math.round(view.scale/view.base*100)+'%';
+  $('zoom').title='화면 맞춤 · '+Math.round(view.scale/view.base*100)+'%';
 }
 function fit(reset=false){
   if(!ready)return;
@@ -138,7 +164,7 @@ function moveGesture(){
   view.x=p.mid.x-c*dx+s*dy;view.y=p.mid.y-s*dx-c*dy;
   drawView();
 }
-function paintAt(p){const q=imagePoint(p),id=engine.regionAt(q.x,q.y);if(!id){status('선 또는 그림 밖입니다. 빈 영역을 터치하세요.');return;}engine.setColor(id,selected);status();}
+function paintAt(p){const q=imagePoint(p),id=engine.regionAt(q.x,q.y);if(!id){status('선 또는 그림 밖입니다. 빈 영역을 터치하세요.');return;}if(engine.setColor(id,selected))changed();status();}
 stage.addEventListener('pointerdown',e=>{
   if(!ready||loading||(e.pointerType==='mouse'&&e.button!==0))return;
   e.preventDefault();const p=local(e);points.set(e.pointerId,p);
@@ -162,7 +188,7 @@ function finish(e,cancel=false){
   points.delete(e.pointerId);tap=null;
   if(points.size===2)beginGesture();
   else gesture=null;
-  if(start){const ok=engine.split(imagePoint(start),imagePoint(p));if(ok){setSplit(false);status('영역 분리 완료 · 이제 따로 채색하세요.');}else status('분리되지 않았습니다. 양쪽 검은 선을 완전히 가로질러 보세요.');}
+  if(start){const ok=engine.split(imagePoint(start),imagePoint(p));if(ok){changed();setSplit(false);status('영역 분리 완료 · 이제 따로 채색하세요.');}else status('분리되지 않았습니다. 양쪽 검은 선을 완전히 가로질러 보세요.');}
   else if(shouldPaint)paintAt(p);
   if(!points.size)blocked=false;
 }
@@ -173,9 +199,10 @@ for(const name of ['gesturestart','gesturechange','gestureend','contextmenu'])st
 
 function analyze(){engine.analyze(Number($('threshold').value),Number($('gap').value));status();}
 function decode(src){return new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=src;});}
-async function load(src){if(loading)return;if(strokePointer!==null)finishBrush(true);loading=true;$('status').textContent='도안 영역 분석 중…';try{const img=await decode(src);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));engine.load(img);analyze();ready=true;points.clear();gesture=null;tap=null;blocked=false;setSplit(false);setBrush('fill');fit(true);}catch(e){$('status').textContent='도안을 읽지 못했습니다. JPG 또는 PNG를 확인해 주세요.';console.error(e);}finally{loading=false;}}
-function confirmReplace(){return !ready||(!engine.colors.size&&!engine.history.length)||confirm('현재 채색과 영역 나누기는 저장되지 않습니다. 계속할까요?');}
-$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||loading||!confirmReplace())return;const url=URL.createObjectURL(f);try{await load(url);}finally{URL.revokeObjectURL(url);}};
+async function load(src,name='예제 도안'){if(loading)return false;if(strokePointer!==null)finishBrush(true);loading=true;$('status').textContent='도안 영역 분석 중…';try{const img=await decode(src);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));engine.load(img);analyze();ready=true;points.clear();gesture=null;tap=null;blocked=false;setSplit(false);setBrush('fill');fit(true);project={id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2),name};dirty=false;changed();return true;}catch(e){$('status').textContent='도안을 읽지 못했습니다. JPG 또는 PNG를 확인해 주세요.';console.error(e);return false;}finally{loading=false;}}
+function confirmReplace(){return !ready||(!engine.colors.size&&!engine.history.length)||confirm('다시 분석하면 현재 채색·브러시·영역 분리가 초기화됩니다. 계속할까요?');}
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||loading||switching)return;switching=true;const url=URL.createObjectURL(f);try{if(await beforeSwitch())await load(url,f.name.replace(/\.[^.]+$/,''));}finally{URL.revokeObjectURL(url);switching=false;}};
 function sampleSvg(){
 let s='<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900"><rect width="1200" height="900" fill="white"/><g fill="white" stroke="#111" stroke-width="3" stroke-linejoin="round">';
 const rect=(x,y,w,h)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"/>';
@@ -193,10 +220,64 @@ for(let j=0;j<3;j++){s+=rect(x+12+j*84,top+9,76,12);}
 s+=path('M60 105 Q80 68 115 94 Q147 40 189 94 Q240 83 250 120 H45 Q44 108 60 105 Z');
 s+=path('M830 94 Q856 55 894 89 Q925 41 971 89 Q1012 79 1030 109 H810 Q810 96 830 94 Z');
 s+='</g></svg>';return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);}
-$('sample').onclick=()=>{if(!loading&&confirmReplace())load(sampleSvg());};
+$('sample').onclick=async()=>{closeMenus();if(loading||switching)return;switching=true;try{if(await beforeSwitch())await load(sampleSvg(),'예제 도안');}finally{switching=false;}};
 
-$('undo').onclick=()=>{if(ready&&!loading&&strokePointer===null){engine.undo();status();}};
-$('reanalyze').onclick=()=>{if(!ready||loading||strokePointer!==null||!confirmReplace())return;analyze();setSplit(false);};
+$('undo').onclick=()=>{if(ready&&!loading&&strokePointer===null){if(engine.history.length){engine.undo();changed();}status();}};
+$('reanalyze').onclick=()=>{if(!ready||loading||strokePointer!==null||!confirmReplace())return;analyze();setSplit(false);changed();closeMenus();};
 $('zoom').onclick=()=>{if(ready&&!loading)fit(true);};
-window.addEventListener('resize',()=>fit());new ResizeObserver(()=>fit()).observe(stage);load(sampleSvg());
+// Project saving is serialized; snapshots are taken only after a complete edit.
+let project=null,dirty=false,saveTimer=null,saveQueue=Promise.resolve(true),revision=0,switching=false;
+function saveIndicator(mode){const b=$('save');b.classList.toggle('saved',mode==='saved');b.classList.toggle('error',mode==='error');b.title=mode==='saved'?'기기 저장 완료':mode==='error'?'저장 실패 — 다시 시도':mode==='saving'?'저장 중':'작품 저장';b.setAttribute('aria-label',b.title);}
+function changed(){if(!project)return;dirty=true;revision++;saveIndicator('pending');clearTimeout(saveTimer);saveTimer=setTimeout(()=>persist(),250);}
+function persist(force=false){
+ clearTimeout(saveTimer);saveTimer=null;
+ if(!project||!ready||engine.stroke)return Promise.resolve(false);
+ if(!dirty&&!force)return saveQueue;
+ const p={...project,updated:Date.now(),snapshot:engine.snapshot(),threshold:Number($('threshold').value),gap:Number($('gap').value)};
+ const rev=revision;dirty=false;saveIndicator('saving');
+ saveQueue=saveQueue.catch(()=>false).then(async()=>{try{await saveProject(p);if(project?.id===p.id&&revision===rev){saveIndicator('saved');}return true;}catch(e){if(project?.id===p.id){dirty=true;saveIndicator('error');status('저장 실패 · 저장 아이콘을 다시 눌러 주세요.');}console.error(e);return false;}});
+ return saveQueue;
+}
+async function beforeSwitch(){
+ if(strokePointer!==null)finishBrush(false);
+ // Always await an earlier queued write, then retry if the current revision is dirty.
+ const ok=await persist();
+ if(!project)return true;
+ if(ok&&!dirty)return true;
+ return confirm('현재 작품을 저장하지 못했습니다. 그래도 다른 도안을 열까요?');
+}
+function closeMenus(){for(const id of ['more-panel','gallery-panel','menu-shade'])$(id).hidden=true;}
+function showMenu(id){closeMenus();$(id).hidden=false;$('menu-shade').hidden=false;}
+$('more').onclick=()=>{if($('more-panel').hidden)showMenu('more-panel');else closeMenus();};
+$('menu-shade').onclick=closeMenus;$('gallery-close').onclick=closeMenus;
+async function restoreProject(p){
+ if(!p)return false;
+ engine.restore(p.snapshot);project={id:p.id,name:p.name};dirty=false;revision++;
+ $('threshold').value=String(p.threshold??165);$('gap').value=String(p.gap??0);
+ ready=true;points.clear();gesture=null;tap=null;blocked=false;setSplit(false);setBrush('fill');fit(true);status('저장된 작품을 열었습니다.');saveIndicator('saved');
+ try{await setActive(p.id);}catch(e){console.error(e);}
+ return true;
+}
+$('gallery').onclick=async()=>{
+ if(loading||switching)return;
+ showMenu('gallery-panel');const list=$('project-list');list.textContent='불러오는 중…';
+ try{
+   await persist();const rows=await listProjects();list.textContent='';
+   if(!rows.length){list.textContent='저장된 작품이 없습니다.';return;}
+   for(const row of rows){
+    const b=document.createElement('button');b.className='project-row';
+    const name=document.createElement('span');name.textContent=(project?.id===row.id?'● ':'')+row.name;
+    const date=document.createElement('small');date.textContent=new Date(row.updated).toLocaleDateString('ko-KR');b.append(name,date);
+    b.onclick=async()=>{if(switching||loading)return;switching=true;try{if(await beforeSwitch()){const p=await getProject(row.id);if(p){await restoreProject(p);closeMenus();}}}catch(e){status('작품을 불러오지 못했습니다.');console.error(e);}finally{switching=false;}};
+    list.append(b);
+   }
+ }catch(e){list.textContent='저장소를 열 수 없습니다.';console.error(e);}
+};
+$('save').onclick=async()=>{if(!ready||loading||switching||engine.stroke)return;const ok=await persist(true);if(ok)status('기기 저장 완료');};
+$('export').onclick=()=>{closeMenus();if(!ready||engine.stroke)return;canvas.toBlob(async b=>{if(!b)return;const name=(project?.name||'hue')+'.png',file=new File([b],name,{type:'image/png'});try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return;}}catch(e){if(e.name==='AbortError')return;}const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);},'image/png');};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){if(strokePointer!==null)finishBrush(false);if(dirty)persist();}});
+window.addEventListener('pagehide',()=>{if(dirty&&!engine.stroke)persist();});
+window.addEventListener('resize',()=>fit());new ResizeObserver(()=>fit()).observe(stage);
+(async()=>{loading=true;try{const saved=await getActive();if(saved){await restoreProject(saved);return;}}catch(e){console.error(e);status('기기 저장소를 읽지 못했습니다.');}finally{loading=false;}await load(sampleSvg(),'예제 도안');})();
+
 </script></body></html>
