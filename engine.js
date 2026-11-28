@@ -209,9 +209,29 @@ export class ColoringEngine {
     this.setColor(id,'#ffffff',false);this.render();
     this.record({type:'reset',id,color,before});return true;
   }
+  // Deterministic paper tooth: stable across strokes, zoom and canvas rotation.
+  paperGrain(x,y){
+    const hash=(a,b)=>{let v=Math.imul(a,374761393)^Math.imul(b,668265263);v=Math.imul(v^(v>>>13),1274126177);return ((v^(v>>>16))>>>0)/4294967295;};
+    const fine=hash(x,y),coarse=hash(x>>1,y>>1),fiber=hash(Math.floor((x+y)/3),Math.floor((x-y)/9));
+    return fine*.55+coarse*.27+fiber*.18;
+  }
+  pencilDab(s,x,y,amount){
+    const r=s.r,x0=Math.max(0,Math.floor(x-r)),x1=Math.min(this.w-1,Math.ceil(x+r)),y0=Math.max(0,Math.floor(y-r)),y1=Math.min(this.h-1,Math.ceil(y+r));
+    for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){
+      const q=((xx+.5-x)**2+(yy+.5-y)**2)/(r*r);
+      if(q>=1||this.labels[yy*this.w+xx]!==s.id)continue;
+      const grain=this.paperGrain(xx,yy),edge=Math.min(1,(1-Math.sqrt(q))*3);
+      // Leave light paper valleys visible even when repeatedly shading.
+      if(grain<.24)continue;
+      const pigment=Math.pow((grain-.24)/.76,1.65);
+      const a=amount*edge*(.045+pigment*.72);
+      this.blendPixel(s,xx,yy,a);
+    }
+  }
   dab(x,y,weight=1){
     const s=this.stroke;if(!s)return;
     const r=s.r,amount=Math.min(1,s.strength*weight);
+    if(s.kind==='pencil'){this.pencilDab(s,x,y,amount);return;}
     if(s.kind==='spray'){
       const n=Math.max(8,Math.round(r*r*.018*weight));
       for(let i=0;i<n;i++){
