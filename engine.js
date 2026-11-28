@@ -63,6 +63,30 @@ export class ColoringEngine {
     this.render();
     return id;
   }
+  snapshot(){
+    return {version:1,w:this.w,h:this.h,gray:this.gray.slice(),labels:this.labels.slice(),
+      fill:this.layer.data.slice(),effects:this.effectData.data.slice(),colors:Array.from(this.colors.entries()),regionCount:this.regionCount};
+  }
+  restore(s){
+    const {w,h}=s,n=w*h;
+    if(s.version!==1||!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>1800||h>1800||s.gray.length!==n||s.labels.length!==n||s.fill.length!==n*4||s.effects.length!==n*4||!Number.isInteger(s.regionCount)||s.regionCount<0||s.regionCount>n)throw Error('Invalid project');
+    this.w=w;this.h=h;this.gray=new Uint8Array(s.gray);this.labels=new Int32Array(s.labels);
+    this.regionCount=s.regionCount;this.colors=new Map(s.colors);this.history=[];this.overrides=new Map();this.stroke=null;
+    for(const c of [this.canvas,this.source,this.paint,this.effects]){c.width=w;c.height=h;}
+    const ctx=this.source.getContext('2d'),img=ctx.createImageData(w,h);
+    for(let i=0;i<n;i++){const p=i*4;img.data[p]=img.data[p+1]=img.data[p+2]=this.gray[i];img.data[p+3]=255;}
+    ctx.putImageData(img,0,0);
+    const counts=new Int32Array(this.regionCount+1);
+    for(const id of this.labels){if(id<0||id>this.regionCount)throw Error('Invalid region');if(id)counts[id]++;}
+    const offsets=new Int32Array(this.regionCount+2);
+    for(let i=1;i<=this.regionCount;i++)offsets[i+1]=offsets[i]+counts[i];
+    this.offsets=offsets;this.pixels=new Int32Array(offsets[this.regionCount+1]);
+    const cursors=offsets.slice();
+    for(let i=0;i<n;i++){const id=this.labels[i];if(id)this.pixels[cursors[id]++]=i;}
+    this.layer=this.paint.getContext('2d').createImageData(w,h);this.layer.data.set(s.fill);
+    this.effectData=this.effects.getContext('2d').createImageData(w,h);this.effectData.data.set(s.effects);
+    this.effects.getContext('2d').putImageData(this.effectData,0,0);this.render();
+  }
   regionAt(x,y){
     x=Math.floor(x);y=Math.floor(y);
     if(x<0||y<0||x>=this.w||y>=this.h)return 0;
