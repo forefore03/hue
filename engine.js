@@ -175,6 +175,27 @@ export class ColoringEngine {
     if(!s.before.has(p))s.before.set(p,(d[i]|d[i+1]<<8|d[i+2]<<16|d[i+3]<<24)>>>0);
     d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=na;this.markDirty(s,x,y);
   }
+  erasePixel(s,x,y,a){
+    if(x<0||y<0||x>=this.w||y>=this.h)return;
+    const p=y*this.w+x;if(this.labels[p]!==s.id)return;
+    const d=this.effectData.data,i=p*4,old=d[i+3],next=Math.round(old*(1-a));
+    if(old===next)return;
+    if(!s.before.has(p))s.before.set(p,(d[i]|d[i+1]<<8|d[i+2]<<16|d[i+3]<<24)>>>0);
+    d[i+3]=next;if(!next)d[i]=d[i+1]=d[i+2]=0;this.markDirty(s,x,y);
+  }
+  resetRegion(id){
+    if(!id||id>this.regionCount||this.stroke)return false;
+    const color=this.colors.get(id)||'#ffffff',before=new Map(),d=this.effectData.data;
+    for(const p of this.members(id)){
+      const i=p*4;if(!d[i+3])continue;
+      before.set(p,(d[i]|d[i+1]<<8|d[i+2]<<16|d[i+3]<<24)>>>0);
+      d[i]=d[i+1]=d[i+2]=d[i+3]=0;
+    }
+    if(color==='#ffffff'&&!before.size)return false;
+    this.effects.getContext('2d').putImageData(this.effectData,0,0);
+    this.setColor(id,'#ffffff',false);this.render();
+    this.record({type:'reset',id,color,before});return true;
+  }
   dab(x,y,weight=1){
     const s=this.stroke;if(!s)return;
     const r=s.r,amount=Math.min(1,s.strength*weight);
@@ -190,7 +211,7 @@ export class ColoringEngine {
       const x0=Math.max(0,Math.floor(x-r)),x1=Math.min(this.w-1,Math.ceil(x+r)),y0=Math.max(0,Math.floor(y-r)),y1=Math.min(this.h-1,Math.ceil(y+r));
       for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){
         const q=((xx+.5-x)**2+(yy+.5-y)**2)/(r*r);
-        if(q<1)this.blendPixel(s,xx,yy,amount*.28*(1-q)**2);
+        if(q<1){if(s.kind==='eraser')this.erasePixel(s,xx,yy,Math.min(1,amount*Math.min(1,(1-Math.sqrt(q))*5)));else this.blendPixel(s,xx,yy,amount*.28*(1-q)**2);}
       }
     }
   }
@@ -232,6 +253,8 @@ export class ColoringEngine {
     const last=this.history.pop();if(!last)return false;
     if(last.type==='brush'){
       last.after=this.captureEffect(last.before.keys());this.restoreEffect(last.before);
+    }else if(last.type==='reset'){
+      this.setColor(last.id,last.color,false);this.restoreEffect(last.before);
     }else if(last.type==='split'){
       last.groups=last.ids.map(id=>this.overrides.get(id));
       for(const id of last.ids){this.overrides.delete(id);this.colors.delete(id);}
@@ -248,6 +271,8 @@ export class ColoringEngine {
     const last=this.redoHistory.pop();if(!last)return false;
     if(last.type==='brush'){
       this.restoreEffect(last.after);delete last.after;
+    }else if(last.type==='reset'){
+      this.setColor(last.id,'#ffffff',false);this.restoreEffect(new Map(Array.from(last.before.keys(),p=>[p,0])));
     }else if(last.type==='split'){
       for(let i=0;i<last.ids.length;i++){
         const id=last.ids[i],members=last.groups[i];this.overrides.set(id,members);
