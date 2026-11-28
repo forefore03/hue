@@ -462,7 +462,7 @@ function syncReference(){
  for(const c of representativeColors(engine.referencePixels,engine.w,engine.h)){const b=document.createElement('button');b.type='button';b.style.setProperty('--photo-color',c);b.title=c;b.setAttribute('aria-label','사진 색상 '+c);b.onclick=()=>photoColor(c);$('ref-palette').append(b);}
  $('ref-open').hidden=false;
 }
-function clampReference(){const b=$('ref-window');if(b.hidden)return;const maxX=Math.max(0,stage.clientWidth-b.offsetWidth),maxY=Math.max(0,stage.clientHeight-b.offsetHeight);b.style.left=clamp(parseFloat(b.style.left)||12,0,maxX)+'px';b.style.top=clamp(parseFloat(b.style.top)||12,0,maxY)+'px';}
+function clampReference(){const b=$('ref-window');if(b.hidden)return;const maxX=Math.max(0,stage.clientWidth-b.offsetWidth),maxY=Math.max(0,stage.clientHeight-b.offsetHeight);b.style.left=clamp(Number.isFinite(parseFloat(b.style.left))?parseFloat(b.style.left):12,0,maxX)+'px';b.style.top=clamp(Number.isFinite(parseFloat(b.style.top))?parseFloat(b.style.top):12,0,maxY)+'px';}
 $('ref-open').onclick=()=>{if(!refUrl)return;$('ref-window').hidden=false;$('ref-open').hidden=true;clampReference();};
 $('ref-close').onclick=()=>{$('ref-window').hidden=true;$('ref-open').hidden=!refUrl;};
 $('ref-size').onclick=()=>{const large=$('ref-window').classList.toggle('large');$('ref-size').textContent=large?'−':'＋';clampReference();};
