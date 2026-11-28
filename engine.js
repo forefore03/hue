@@ -25,6 +25,7 @@ export class ColoringEngine {
     ctx.putImageData(img,0,0);
   }
   analyze(threshold=165,gap=0,previous=null){
+    this.edgeDistance=null;
     const {w,h,gray}=this,n=w*h;
     let walls=new Uint8Array(n);
     for(let i=0;i<n;i++) walls[i]=gray[i]<threshold?1:0;
@@ -95,6 +96,7 @@ export class ColoringEngine {
       fill:this.layer.data.slice(),effects:this.effectData.data.slice(),colors:Array.from(this.colors.entries()),regionCount:this.regionCount,pendingCuts:Array.from(this.pendingCuts)};
   }
   restore(s){
+    this.edgeDistance=null;
     this.referencePixels=null;
     const {w,h}=s,n=w*h;
     if(s.version!==1||!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>1800||h>1800||s.gray.length!==n||s.labels.length!==n||s.fill.length!==n*4||s.effects.length!==n*4||!Number.isInteger(s.regionCount)||s.regionCount<0||s.regionCount>n)throw Error('Invalid project');
@@ -247,6 +249,7 @@ export class ColoringEngine {
   // Split a connected region using an invisible straight cut. Original pixels
   // and existing paint are preserved; only the region index is changed.
   split(a,b,allowPending=false){
+    this.edgeDistance=null;
     const {w,h,labels}=this,n=w*h;
     const dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
     if(length<2||length>Math.hypot(w,h)*2)return false;
@@ -295,6 +298,37 @@ export class ColoringEngine {
     return true;
   }
   // An independent transparent effect layer keeps fill and texture editable.
+  // Lazily cache chamfer distances to the current physical and virtual region boundaries.
+  getEdgeDistance(){
+    if(this.edgeDistance)return this.edgeDistance;
+    const {w,h,labels}=this,n=w*h,d=new Uint16Array(n),cap=1024;d.fill(cap);
+    for(let p=0;p<n;p++){const id=labels[p],x=p%w;if(!id){d[p]=0;continue;}
+      if((x&&labels[p-1]!==id)||(x<w-1&&labels[p+1]!==id)||(p>=w&&labels[p-w]!==id)||(p<n-w&&labels[p+w]!==id))d[p]=0;
+    }
+    for(let p=0;p<n;p++){const id=labels[p],x=p%w;if(!id||!d[p])continue;let v=d[p];
+      if(x&&labels[p-1]===id)v=Math.min(v,d[p-1]+3);
+      if(p>=w){if(labels[p-w]===id)v=Math.min(v,d[p-w]+3);if(x&&labels[p-w-1]===id)v=Math.min(v,d[p-w-1]+4);if(x<w-1&&labels[p-w+1]===id)v=Math.min(v,d[p-w+1]+4);}
+      d[p]=v;
+    }
+    for(let p=n-1;p>=0;p--){const id=labels[p],x=p%w;if(!id||!d[p])continue;let v=d[p];
+      if(x<w-1&&labels[p+1]===id)v=Math.min(v,d[p+1]+3);
+      if(p<n-w){if(labels[p+w]===id)v=Math.min(v,d[p+w]+3);if(x&&labels[p+w-1]===id)v=Math.min(v,d[p+w-1]+4);if(x<w-1&&labels[p+w+1]===id)v=Math.min(v,d[p+w+1]+4);}
+      d[p]=v;
+    }
+    this.edgeDistance=d;return d;
+  }
+  edgeShadeDab(s,x,y,amount){
+    const {w,h,labels}=this,r=s.r,dist=this.getEdgeDistance(),base=this.layer.data,light=s.kind==='air-edge-light',width=Math.max(1,r*1.05);
+    const x0=Math.max(0,Math.floor(x-r)),x1=Math.min(w-1,Math.ceil(x+r)),y0=Math.max(0,Math.floor(y-r)),y1=Math.min(h-1,Math.ceil(y+r));
+    const shade=(xx,yy,q)=>{const p=yy*w+xx;if(labels[p]!==s.id)return;
+      const t=Math.max(0,1-dist[p]/(3*width));if(t<=0)return;
+      const a=amount*.45*t*t*(1-q);if(a<.001)return;const i=p*4;
+      for(let k=0;k<3;k++)s.rgb[k]=Math.round(light?base[i+k]+(255-base[i+k])*.48:base[i+k]*.60);
+      this.blendPixel(s,xx,yy,a);
+    };
+    if(r<1.5){const xx=Math.floor(x),yy=Math.floor(y);if(xx>=0&&yy>=0&&xx<w&&yy<h)shade(xx,yy,0);return;}
+    for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){const q=((xx+.5-x)**2+(yy+.5-y)**2)/(r*r);if(q<1)shade(xx,yy,q);}
+  }
   startStroke(id,color,kind,radius,strength){
     if(!id||this.stroke)return false;
     this.stroke={id,rgb:[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)),kind,r:Math.max(.5,Math.min(180,radius)),strength:Math.max(.01,Math.min(1,strength)),before:new Map(),dirty:null,last:null};
@@ -398,6 +432,7 @@ export class ColoringEngine {
   dab(x,y,weight=1){
     const s=this.stroke;if(!s)return;
     const r=s.r,amount=Math.min(1,s.strength*weight),last=s.last;s.last={x,y};
+    if(s.kind==='air-edge-dark'||s.kind==='air-edge-light'){this.edgeShadeDab(s,x,y,amount);return;}
     if(s.kind==='fur'||s.kind==='smudge'){if(last){const dx=x-last.x,dy=y-last.y;if(s.kind==='fur')this.furDab(s,x,y,amount,dx,dy);else this.smudgeDab(s,x,y,amount,dx,dy);}return;}
     // A sub-two-pixel brush still reaches the touched pixel; no random spill at fine scales.
     if(r<1.5){const xx=Math.floor(x),yy=Math.floor(y);if(s.kind==='eraser')this.erasePixel(s,xx,yy,amount);else this.blendPixel(s,xx,yy,amount*(s.kind==='air'?.28:s.kind==='spray'?.40:.85));return;}
@@ -461,6 +496,7 @@ export class ColoringEngine {
     }else if(last.type==='pending-cut'){
       for(const p of last.added)this.pendingCuts.delete(p);
     }else if(last.type==='split'){
+      this.edgeDistance=null;
       for(const p of last.previousPending||[])this.pendingCuts.add(p);
       last.groups=last.ids.map(id=>this.overrides.get(id));
       for(const id of last.ids){this.overrides.delete(id);this.colors.delete(id);}
@@ -482,6 +518,7 @@ export class ColoringEngine {
     }else if(last.type==='pending-cut'){
       for(const p of last.added)this.pendingCuts.add(p);
     }else if(last.type==='split'){
+      this.edgeDistance=null;
       for(const p of last.previousPending||[])this.pendingCuts.delete(p);
       for(let i=0;i<last.ids.length;i++){
         const id=last.ids[i],members=last.groups[i];this.overrides.set(id,members);
