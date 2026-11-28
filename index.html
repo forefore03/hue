@@ -134,7 +134,7 @@ function finishBrush(cancel=false){if(brushTimer!==null)clearInterval(brushTimer
 function hideCut(){cut=null;$('cut-line').setAttribute('visibility','hidden');}
 function showCut(a,b){const l=$('cut-line');l.setAttribute('x1',a.x);l.setAttribute('y1',a.y);l.setAttribute('x2',b.x);l.setAttribute('y2',b.y);l.setAttribute('visibility','visible');}
 function setSplit(on){if(on){brushMode='fill';syncBrush();}splitMode=on;hideCut();$('split').setAttribute('aria-pressed',String(on));stage.classList.toggle('splitting',on);if(ready)status(on?'나눌 경계 양쪽 선을 가로질러 짧게 드래그하세요.':'채색 모드');}
-$('split').onclick=()=>{if(ready&&!loading)setSplit(!splitMode);};
+$('split').onclick=()=>{if(ready&&!loading&&!switching)setSplit(!splitMode);};
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 function local(e){const r=stage.getBoundingClientRect();return {x:e.clientX-r.left-stage.clientLeft,y:e.clientY-r.top-stage.clientTop};}
 function imagePoint(p){const dx=p.x-view.x,dy=p.y-view.y,c=Math.cos(view.angle),s=Math.sin(view.angle);return {x:(c*dx+s*dy)/view.scale+engine.w/2,y:(-s*dx+c*dy)/view.scale+engine.h/2};}
@@ -166,7 +166,7 @@ function moveGesture(){
 }
 function paintAt(p){const q=imagePoint(p),id=engine.regionAt(q.x,q.y);if(!id){status('선 또는 그림 밖입니다. 빈 영역을 터치하세요.');return;}if(engine.setColor(id,selected))changed();status();}
 stage.addEventListener('pointerdown',e=>{
-  if(!ready||loading||(e.pointerType==='mouse'&&e.button!==0))return;
+  if(!ready||loading||switching||(e.pointerType==='mouse'&&e.button!==0))return;
   e.preventDefault();const p=local(e);points.set(e.pointerId,p);
   try{stage.setPointerCapture(e.pointerId);}catch{}
   if(points.size===1){blocked=false;tap={...p,id:e.pointerId};if(splitMode){cut={...p,id:e.pointerId};showCut(p,p);}else if(brushMode!=='fill'){tap=null;beginBrush(p,e.pointerId);}}
@@ -200,7 +200,7 @@ for(const name of ['gesturestart','gesturechange','gestureend','contextmenu'])st
 function analyze(){engine.analyze(Number($('threshold').value),Number($('gap').value));status();}
 function decode(src){return new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=src;});}
 async function load(src,name='예제 도안'){if(loading)return false;if(strokePointer!==null)finishBrush(true);loading=true;$('status').textContent='도안 영역 분석 중…';try{const img=await decode(src);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));engine.load(img);analyze();ready=true;points.clear();gesture=null;tap=null;blocked=false;setSplit(false);setBrush('fill');fit(true);project={id:crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2),name};dirty=false;changed();return true;}catch(e){$('status').textContent='도안을 읽지 못했습니다. JPG 또는 PNG를 확인해 주세요.';console.error(e);return false;}finally{loading=false;}}
-function confirmReplace(){return !ready||(!engine.colors.size&&!engine.history.length)||confirm('다시 분석하면 현재 채색·브러시·영역 분리가 초기화됩니다. 계속할까요?');}
+function confirmReplace(){return !ready||confirm('다시 분석하면 현재 채색·브러시·영역 분리가 초기화됩니다. 계속할까요?');}
 $('import').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||loading||switching)return;switching=true;const url=URL.createObjectURL(f);try{if(await beforeSwitch())await load(url,f.name.replace(/\.[^.]+$/,''));}finally{URL.revokeObjectURL(url);switching=false;}};
 function sampleSvg(){
@@ -222,20 +222,21 @@ s+=path('M830 94 Q856 55 894 89 Q925 41 971 89 Q1012 79 1030 109 H810 Q810 96 83
 s+='</g></svg>';return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);}
 $('sample').onclick=async()=>{closeMenus();if(loading||switching)return;switching=true;try{if(await beforeSwitch())await load(sampleSvg(),'예제 도안');}finally{switching=false;}};
 
-$('undo').onclick=()=>{if(ready&&!loading&&strokePointer===null){if(engine.history.length){engine.undo();changed();}status();}};
-$('reanalyze').onclick=()=>{if(!ready||loading||strokePointer!==null||!confirmReplace())return;analyze();setSplit(false);changed();closeMenus();};
-$('zoom').onclick=()=>{if(ready&&!loading)fit(true);};
+$('undo').onclick=()=>{if(ready&&!loading&&!switching&&strokePointer===null){if(engine.history.length){engine.undo();changed();}status();}};
+$('reanalyze').onclick=()=>{if(!ready||loading||switching||strokePointer!==null||!confirmReplace())return;analyze();setSplit(false);changed();closeMenus();};
+$('zoom').onclick=()=>{if(ready&&!loading&&!switching)fit(true);};
 // Project saving is serialized; snapshots are taken only after a complete edit.
-let project=null,dirty=false,saveTimer=null,saveQueue=Promise.resolve(true),revision=0,switching=false;
+let project=null,dirty=false,saveTimer=null,saveQueue=Promise.resolve(true),saveBusy=false,revision=0,switching=false;
 function saveIndicator(mode){const b=$('save');b.classList.toggle('saved',mode==='saved');b.classList.toggle('error',mode==='error');b.title=mode==='saved'?'기기 저장 완료':mode==='error'?'저장 실패 — 다시 시도':mode==='saving'?'저장 중':'작품 저장';b.setAttribute('aria-label',b.title);}
 function changed(){if(!project)return;dirty=true;revision++;saveIndicator('pending');clearTimeout(saveTimer);saveTimer=setTimeout(()=>persist(),250);}
 function persist(force=false){
  clearTimeout(saveTimer);saveTimer=null;
  if(!project||!ready||engine.stroke)return Promise.resolve(false);
+ if(saveBusy)return saveQueue.then(ok=>ok&&(dirty||force)?persist(force):ok);
  if(!dirty&&!force)return saveQueue;
  const p={...project,updated:Date.now(),snapshot:engine.snapshot(),threshold:Number($('threshold').value),gap:Number($('gap').value)};
- const rev=revision;dirty=false;saveIndicator('saving');
- saveQueue=saveQueue.catch(()=>false).then(async()=>{try{await saveProject(p);if(project?.id===p.id&&revision===rev){saveIndicator('saved');}return true;}catch(e){if(project?.id===p.id){dirty=true;saveIndicator('error');status('저장 실패 · 저장 아이콘을 다시 눌러 주세요.');}console.error(e);return false;}});
+ const rev=revision;dirty=false;saveBusy=true;saveIndicator('saving');
+ saveQueue=saveQueue.catch(()=>false).then(async()=>{try{await saveProject(p);if(project?.id===p.id&&revision===rev){saveIndicator('saved');}return true;}catch(e){if(project?.id===p.id){dirty=true;saveIndicator('error');status('저장 실패 · 저장 아이콘을 다시 눌러 주세요.');}console.error(e);return false;}finally{saveBusy=false;}});
  return saveQueue;
 }
 async function beforeSwitch(){
