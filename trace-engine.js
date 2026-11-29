@@ -84,7 +84,7 @@ export class TraceLayers{
  get active(){return this.current?.active||null;}
  snapshot(){return{activeId:this.activeId,layers:this.layers.map(l=>({...l,strokes:l.strokes.slice()}))};}
  record(before){this.history.push({before,after:this.snapshot()});if(this.history.length>60)this.history.shift();this.future=[];}
- makeLayer(){const n=++this.serial;return{id:'layer-'+n,name:'드로잉 '+n,visible:true,strokes:[]};}
+ makeLayer(){const n=++this.serial;return{id:'layer-'+n,name:'드로잉 '+n,visible:true,role:'boundary',strokes:[]};}
  reset(w,h){for(const e of this.engines.values()){e.canvas.remove();e.canvas.width=e.canvas.height=1;}this.engines.clear();this.w=w;this.h=h;this.layers=[];this.history=[];this.future=[];this.pending=null;this.serial=0;const l=this.makeLayer();this.layers=[l];this.activeId=l.id;this.refresh();}
  refresh(){
   const ids=new Set(this.layers.map(l=>l.id));
@@ -96,10 +96,11 @@ export class TraceLayers{
    e.canvas.hidden=!l.visible;this.container.append(e.canvas);
   }
  }
- restore(s){this.layers=s.layers.map(l=>({...l,strokes:l.strokes.slice()}));this.activeId=s.activeId;this.refresh();}
+ restore(s){this.layers=s.layers.map(l=>({...l,role:l.role==='detail'?'detail':'boundary',strokes:l.strokes.slice()}));this.activeId=s.activeId;this.refresh();}
  select(id){if(this.active||!this.layers.some(l=>l.id===id))return false;this.activeId=id;return true;}
  add(){if(this.active||this.layers.length>=8)return false;const before=this.snapshot(),l=this.makeLayer(),i=this.layers.findIndex(x=>x.id===this.activeId);this.layers.splice(i+1,0,l);this.activeId=l.id;this.refresh();this.record(before);return true;}
  remove(id){if(this.active||this.layers.length<=1)return false;const i=this.layers.findIndex(l=>l.id===id);if(i<0)return false;const before=this.snapshot();this.layers.splice(i,1);if(this.activeId===id)this.activeId=this.layers[Math.max(0,i-1)].id;this.refresh();this.record(before);return true;}
+ setRole(id,role){const l=this.layers.find(x=>x.id===id);if(this.active||!l||!['boundary','detail'].includes(role)||l.role===role)return false;const before=this.snapshot();l.role=role;this.record(before);return true;}
  rename(id,name){const l=this.layers.find(x=>x.id===id);name=String(name).trim().slice(0,60);if(this.active||!l||!name||l.name===name)return false;const before=this.snapshot();l.name=name;this.record(before);return true;}
  toggle(id){const l=this.layers.find(x=>x.id===id);if(this.active||!l)return false;const before=this.snapshot();l.visible=!l.visible;this.refresh();this.record(before);return true;}
  reorder(id,dir){if(this.active||![-1,1].includes(dir))return false;const i=this.layers.findIndex(l=>l.id===id),j=i+dir;if(i<0||j<0||j>=this.layers.length)return false;const before=this.snapshot();[this.layers[i],this.layers[j]]=[this.layers[j],this.layers[i]];this.refresh();this.record(before);return true;}
