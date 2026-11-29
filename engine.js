@@ -7,8 +7,8 @@ export class ColoringEngine {
     this.effects=document.createElement('canvas');
     this.colors=new Map(); this.history=[];this.redoHistory=[];this.referencePixels=null;this.pendingCuts=new Set();
   }
-  load(image) {
-    this.referencePixels=null;
+  load(image,displayImage=null) {
+    this.referencePixels=null;this.displayGray=null;
     const scale=Math.min(1,1800/Math.max(image.naturalWidth||image.width,image.naturalHeight||image.height));
     const w=Math.max(1,Math.round((image.naturalWidth||image.width)*scale));
     const h=Math.max(1,Math.round((image.naturalHeight||image.height)*scale));
@@ -23,6 +23,8 @@ export class ColoringEngine {
       this.gray[j]=g;d[i]=d[i+1]=d[i+2]=g;d[i+3]=255;
     }
     ctx.putImageData(img,0,0);
+    // Optional display composite never participates in region analysis.
+    if(displayImage){ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(displayImage,0,0,w,h);const visual=ctx.getImageData(0,0,w,h),v=visual.data;this.displayGray=new Uint8Array(w*h);for(let p=0,i=0;p<this.displayGray.length;p++,i+=4){const g=Math.round(.299*v[i]+.587*v[i+1]+.114*v[i+2]);this.displayGray[p]=g;v[i]=v[i+1]=v[i+2]=g;v[i+3]=255;}ctx.putImageData(visual,0,0);}
   }
   analyze(threshold=165,gap=0,previous=null){
     this.edgeDistance=null;
@@ -92,7 +94,7 @@ export class ColoringEngine {
     this.effects.getContext('2d').putImageData(this.effectData,0,0);this.render();return true;
   }
   snapshot(){
-    return {version:1,w:this.w,h:this.h,gray:this.gray.slice(),labels:this.labels.slice(),
+    return {version:1,w:this.w,h:this.h,gray:this.gray.slice(),...(this.displayGray?{displayGray:this.displayGray.slice()}:{}),labels:this.labels.slice(),
       fill:this.layer.data.slice(),effects:this.effectData.data.slice(),colors:Array.from(this.colors.entries()),regionCount:this.regionCount,pendingCuts:Array.from(this.pendingCuts)};
   }
   restore(s){
@@ -100,11 +102,11 @@ export class ColoringEngine {
     this.referencePixels=null;
     const {w,h}=s,n=w*h;
     if(s.version!==1||!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>1800||h>1800||s.gray.length!==n||s.labels.length!==n||s.fill.length!==n*4||s.effects.length!==n*4||!Number.isInteger(s.regionCount)||s.regionCount<0||s.regionCount>n)throw Error('Invalid project');
-    this.w=w;this.h=h;this.gray=new Uint8Array(s.gray);this.labels=new Int32Array(s.labels);
+    this.w=w;this.h=h;this.gray=new Uint8Array(s.gray);if(s.displayGray&&s.displayGray.length!==n)throw Error('Invalid display line art');this.displayGray=s.displayGray?new Uint8Array(s.displayGray):null;this.labels=new Int32Array(s.labels);
     this.pendingCuts=new Set((s.pendingCuts||[]).filter(p=>Number.isInteger(p)&&p>=0&&p<n&&this.labels[p]));this.regionCount=s.regionCount;this.colors=new Map(s.colors);this.history=[];this.redoHistory=[];this.overrides=new Map();this.stroke=null;
     for(const c of [this.canvas,this.source,this.paint,this.effects]){c.width=w;c.height=h;}
     const ctx=this.source.getContext('2d'),img=ctx.createImageData(w,h);
-    for(let i=0;i<n;i++){const p=i*4;img.data[p]=img.data[p+1]=img.data[p+2]=this.gray[i];img.data[p+3]=255;}
+    for(let i=0;i<n;i++){const p=i*4;img.data[p]=img.data[p+1]=img.data[p+2]=(this.displayGray||this.gray)[i];img.data[p+3]=255;}
     ctx.putImageData(img,0,0);
     const counts=new Int32Array(this.regionCount+1);
     for(const id of this.labels){if(id<0||id>this.regionCount)throw Error('Invalid region');if(id)counts[id]++;}
