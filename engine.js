@@ -7,8 +7,8 @@ export class ColoringEngine {
     this.effects=document.createElement('canvas');
     this.colors=new Map(); this.history=[];this.redoHistory=[];this.referencePixels=null;this.pendingCuts=new Set();
   }
-  load(image,displayImage=null) {
-    this.referencePixels=null;this.displayGray=null;
+  load(image,displayImage=null,softImage=null) {
+    this.referencePixels=null;this.displayGray=null;this.softBoundaryMask=null;
     const scale=Math.min(1,1800/Math.max(image.naturalWidth||image.width,image.naturalHeight||image.height));
     const w=Math.max(1,Math.round((image.naturalWidth||image.width)*scale));
     const h=Math.max(1,Math.round((image.naturalHeight||image.height)*scale));
@@ -23,6 +23,7 @@ export class ColoringEngine {
       this.gray[j]=g;d[i]=d[i+1]=d[i+2]=g;d[i+3]=255;
     }
     ctx.putImageData(img,0,0);
+    if(softImage){const tmp=document.createElement('canvas');tmp.width=w;tmp.height=h;const m=tmp.getContext('2d',{willReadFrequently:true});m.drawImage(softImage,0,0,w,h);const a=m.getImageData(0,0,w,h).data;this.softBoundaryMask=new Uint8Array(w*h);for(let p=0;p<this.softBoundaryMask.length;p++)this.softBoundaryMask[p]=a[p*4+3]>=96?1:0;tmp.width=tmp.height=1;}
     // Optional display composite never participates in region analysis.
     if(displayImage){ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(displayImage,0,0,w,h);const visual=ctx.getImageData(0,0,w,h),v=visual.data;this.displayGray=new Uint8Array(w*h);for(let p=0,i=0;p<this.displayGray.length;p++,i+=4){const g=Math.round(.299*v[i]+.587*v[i+1]+.114*v[i+2]);this.displayGray[p]=g;v[i]=v[i+1]=v[i+2]=g;v[i+3]=255;}ctx.putImageData(visual,0,0);}
   }
@@ -42,9 +43,10 @@ export class ColoringEngine {
       }
       walls=b;
     }
+    const virtual=new Set();if(this.softBoundaryMask)for(let p=0;p<n;p++)if(this.softBoundaryMask[p]&&!walls[p]){walls[p]=1;virtual.add(p);}
     const old=previous?.w===w&&previous?.h===h&&previous.labels?.length===n?previous.labels:null;
     const pending=old?new Set((previous.pendingCuts||[]).filter(p=>Number.isInteger(p)&&p>=0&&p<n&&!walls[p])):new Set();
-    for(const p of pending)walls[p]=1;
+    for(const p of pending){walls[p]=1;virtual.add(p);}
     const canCross=(p,q)=>!old||!old[p]||!old[q]||old[p]===old[q];
     const labels=new Int32Array(n), pixels=new Int32Array(n), offsets=[0,0];
     let tail=0,id=0;
@@ -62,11 +64,11 @@ export class ColoringEngine {
       }
     }
     offsets[id+1]=tail;
-    if(pending.size){
+    if(virtual.size){
       const frontier=[];
       const near=(p,fn)=>{const x=p%w;if(x)fn(p-1);if(x<w-1)fn(p+1);if(p>=w)fn(p-w);if(p<n-w)fn(p+w);};
-      for(const p of pending)near(p,q=>{if(!labels[p]&&labels[q]&&canCross(p,q)){labels[p]=labels[q];frontier.push(p);}});
-      for(let i=0;i<frontier.length;i++)near(frontier[i],q=>{if(pending.has(q)&&!labels[q]&&canCross(frontier[i],q)){labels[q]=labels[frontier[i]];frontier.push(q);}});
+      for(const p of virtual)near(p,q=>{if(!labels[p]&&labels[q]&&canCross(p,q)){labels[p]=labels[q];frontier.push(p);}});
+      for(let i=0;i<frontier.length;i++)near(frontier[i],q=>{if(virtual.has(q)&&!labels[q]&&canCross(frontier[i],q)){labels[q]=labels[frontier[i]];frontier.push(q);}});
       const counts=new Int32Array(id+1);for(const k of labels)if(k)counts[k]++;
       offsets[1]=0;for(let k=1;k<=id;k++)offsets[k+1]=offsets[k]+counts[k];
       const cursor=offsets.slice();for(let p=0;p<n;p++)if(labels[p])pixels[cursor[labels[p]]++]=p;
@@ -94,7 +96,7 @@ export class ColoringEngine {
     this.effects.getContext('2d').putImageData(this.effectData,0,0);this.render();return true;
   }
   snapshot(){
-    return {version:1,w:this.w,h:this.h,gray:this.gray.slice(),...(this.displayGray?{displayGray:this.displayGray.slice()}:{}),labels:this.labels.slice(),
+    return {version:1,w:this.w,h:this.h,gray:this.gray.slice(),...(this.displayGray?{displayGray:this.displayGray.slice()}:{}),...(this.softBoundaryMask?{softBoundaryMask:this.softBoundaryMask.slice()}:{}),labels:this.labels.slice(),
       fill:this.layer.data.slice(),effects:this.effectData.data.slice(),colors:Array.from(this.colors.entries()),regionCount:this.regionCount,pendingCuts:Array.from(this.pendingCuts)};
   }
   restore(s){
@@ -102,7 +104,7 @@ export class ColoringEngine {
     this.referencePixels=null;
     const {w,h}=s,n=w*h;
     if(s.version!==1||!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>1800||h>1800||s.gray.length!==n||s.labels.length!==n||s.fill.length!==n*4||s.effects.length!==n*4||!Number.isInteger(s.regionCount)||s.regionCount<0||s.regionCount>n)throw Error('Invalid project');
-    this.w=w;this.h=h;this.gray=new Uint8Array(s.gray);if(s.displayGray&&s.displayGray.length!==n)throw Error('Invalid display line art');this.displayGray=s.displayGray?new Uint8Array(s.displayGray):null;this.labels=new Int32Array(s.labels);
+    this.w=w;this.h=h;this.gray=new Uint8Array(s.gray);if(s.displayGray&&s.displayGray.length!==n)throw Error('Invalid display line art');this.displayGray=s.displayGray?new Uint8Array(s.displayGray):null;if(s.softBoundaryMask&&s.softBoundaryMask.length!==n)throw Error('Invalid soft boundary mask');this.softBoundaryMask=s.softBoundaryMask?new Uint8Array(s.softBoundaryMask):null;this.labels=new Int32Array(s.labels);
     this.pendingCuts=new Set((s.pendingCuts||[]).filter(p=>Number.isInteger(p)&&p>=0&&p<n&&this.labels[p]));this.regionCount=s.regionCount;this.colors=new Map(s.colors);this.history=[];this.redoHistory=[];this.overrides=new Map();this.stroke=null;
     for(const c of [this.canvas,this.source,this.paint,this.effects]){c.width=w;c.height=h;}
     const ctx=this.source.getContext('2d'),img=ctx.createImageData(w,h);
