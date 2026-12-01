@@ -7,7 +7,7 @@ let session=null,record=null,mode='draw',lineKind='boundary',lineErase=false,rev
 const touches=new Map(),presets={draw:{size:20,power:100},fill:{size:40,power:80},gradient:{size:40,power:80},photo:{size:40,power:80},solid:{size:35,power:90},air:{size:60,power:50},'shade-dark':{size:60,power:60},'shade-light':{size:60,power:60},fur:{size:45,power:80},pencil:{size:35,power:80},spray:{size:45,power:60},smudge:{size:50,power:75},eraser:{size:35,power:100},reset:{size:40,power:100}};
 let tool='draw',brushSize=20,brushPower=100;
 const modeColors={draw:'#58412e',paint:'#d48855'};
-const ready=()=>!!session&&!busy;
+const ready=()=>!!session&&!busy&&!$('tutorial-dialog').open;
 const note=t=>$('status').textContent=t;
 function render(){if(session){session.draw(canvas);syncUndo();}}
 function syncUndo(){$('undo').disabled=!ready()||!!active||!session.history.length;$('redo').disabled=!ready()||!!active||!session.future.length;}
@@ -122,6 +122,18 @@ $('size').oninput=e=>{brushSize=Number(e.target.value);syncAdjust();};$('power')
 $('pass').onchange=()=>{if(!active&&session.select(Number($('pass').value))){mode='draw';changeTool();changed();syncPass();render();}};
 $('add').onclick=()=>{if(!ready()||active)return;if(session.add()){mode='draw';lineErase=false;changeTool();changed();syncPass();render();note('아래 그림은 그대로 두고, 한 번 더 덧그려 보세요.');}};
 $('undo').onclick=()=>undo();$('redo').onclick=()=>undo(true);$('fit').onclick=()=>{if(!active)fit();};$('save').onclick=()=>void saveAll();
+const tutorialSeen='hue.refinementTutorial.v1';
+function showTutorial(){
+ if(!session||active)return;
+ $('settings').hidden=true;$('shade').hidden=true;
+ const dialog=$('tutorial-dialog'),frame=$('tutorial-frame');if(!frame.getAttribute('src'))frame.setAttribute('src','./tutorial.html?embedded=1');
+ if(typeof dialog.showModal==='function')dialog.showModal();else dialog.open=true;
+ $('tutorial-close').focus();syncUndo();
+}
+function tutorialClosed(){try{localStorage.setItem(tutorialSeen,'seen');}catch{}syncUndo();$('help').focus();}
+$('help').onclick=showTutorial;
+$('tutorial-close').onclick=()=>{const dialog=$('tutorial-dialog');if(typeof dialog.close==='function')dialog.close();else{dialog.open=false;tutorialClosed();}};
+$('tutorial-dialog').addEventListener('close',tutorialClosed);
 $('home').onclick=async()=>{if(!ready()||active)return;busy=true;if(await saveAll())location.href='./?gallery=1';else busy=false;};
 $('export').onclick=async()=>{if(!ready()||active)return;await saveAll();canvas.toBlob(blob=>{if(!blob)return;const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=record.name.replace(/[\\/:*?"<>|]/g,'_')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);},'image/png');};
 window.addEventListener('beforeunload',e=>{if(revision!==saved||saving){e.preventDefault();e.returnValue='';}});
@@ -137,6 +149,7 @@ async function open(){
   if(record.referencePhoto instanceof Blob){const u=URL.createObjectURL(record.referencePhoto);try{const im=new Image();im.src=u;await im.decode();const c=document.createElement('canvas');c.width=session.w;c.height=session.h;c.getContext('2d').drawImage(im,0,0,c.width,c.height);session.referencePixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;$('brush').querySelector('[value=photo]').hidden=false;c.width=c.height=1;}catch(e){console.error(e);}finally{URL.revokeObjectURL(u);}}
   canvas.width=session.w;canvas.height=session.h;canvas.hidden=false;$('empty').hidden=true;syncPass();syncMode();render();fit();
   if(!alreadyRefined)changed();
+  let seen=false;try{seen=localStorage.getItem(tutorialSeen)==='seen';}catch{}if(!seen)showTutorial();
  }catch(e){console.error(e);session=null;$('empty').textContent=e.message;for(const b of document.querySelectorAll('button'))b.disabled=true;$('home').disabled=false;$('home').onclick=()=>{location.href='./';};}
 }
 void open();if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(console.error);
