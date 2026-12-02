@@ -1,7 +1,7 @@
-// hue. v1.4.1 — application shell only; personal artwork stays in local storage.
-const CACHE='hue-shell-v1.4.1',PREFIX='hue-shell-';
+// hue. v1.4.2 — application shell only; personal artwork stays in local storage.
+const CACHE='hue-shell-v1.4.2',PREFIX='hue-shell-';
 const url=p=>new URL(p,self.registration.scope).href;
-const SHELL=['./save-support.js?v=1.4.1','./tutorial.html','./tutorial-assets/cat-1.webp','./tutorial-assets/cat-2.webp','./tutorial-assets/cat-3.webp','./tutorial-assets/cat-4.webp','./tutorial-assets/cat-5.webp','./tutorial-assets/cat-6.webp','./studio.html','./studio.js?v=1.4.1','./refinement-engine.js?v=1.4.1','./gestures.js?v=1.4.1','./index.html','./tracing.html','./trace-engine.js?v=1.4.1','./trace-storage.js?v=1.1.8','./guide.html','./engine.js?v=1.4.1','./storage.js?v=1.1.10','./sample.png','./manifest.webmanifest','./apple-touch-icon.png?v=1','./icon-192.svg','./icon-512.svg'].map(url);
+const SHELL=['./save-support.js?v=1.4.1','./tutorial.html','./tutorial-assets/cat-1.webp','./tutorial-assets/cat-2.webp','./tutorial-assets/cat-3.webp','./tutorial-assets/cat-4.webp','./tutorial-assets/cat-5.webp','./tutorial-assets/cat-6.webp','./studio.html','./studio.js?v=1.4.1','./refinement-engine.js?v=1.4.1','./gestures.js?v=1.4.1','./index.html','./tracing.html','./trace-engine.js?v=1.4.2','./trace-storage.js?v=1.1.8','./guide.html','./engine.js?v=1.4.1','./storage.js?v=1.1.10','./sample.png','./manifest.webmanifest','./apple-touch-icon.png?v=1','./icon-192.svg','./icon-512.svg'].map(url);
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(CACHE);await cache.addAll(SHELL.map(p=>new Request(p,{cache:'reload'})));
 })()));
