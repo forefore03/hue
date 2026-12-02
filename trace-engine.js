@@ -109,12 +109,25 @@ export class TraceLayers{
  select(id){if(this.active||!this.layers.some(l=>l.id===id))return false;this.activeId=id;return true;}
  add(){if(this.active||this.layers.length>=8)return false;const before=this.snapshot(),l=this.makeLayer(),i=this.layers.findIndex(x=>x.id===this.activeId);this.layers.splice(i+1,0,l);this.activeId=l.id;this.refresh();this.record(before);return true;}
  remove(id){if(this.active||this.layers.length<=1)return false;const i=this.layers.findIndex(l=>l.id===id);if(i<0)return false;const before=this.snapshot();this.layers.splice(i,1);if(this.activeId===id)this.activeId=this.layers[Math.max(0,i-1)].id;this.refresh();this.record(before);return true;}
- setRole(id,role){const l=this.layers.find(x=>x.id===id);if(this.active||!l||!['boundary','detail'].includes(role)||l.role===role||(role==='boundary'&&l.strokes.some(s=>s.mode==='crayon')))return false;const before=this.snapshot();l.role=role;this.record(before);return true;}
+ setRole(id,role){const l=this.layers.find(x=>x.id===id);if(this.active||!l||!['boundary','detail'].includes(role)||l.role===role)return false;const before=this.snapshot();l.role=role;this.record(before);return true;}
  setSoftBoundary(id,on){const l=this.layers.find(x=>x.id===id);if(this.active||!l||l.role!=='detail'||l.softBoundary===!!on)return false;const before=this.snapshot();l.softBoundary=!!on;this.record(before);return true;}
+ // Converted basic layers retain visible texture. Pen strokes are hard walls;
+ // crayon strokes are continuous, fillable virtual walls.
+ hasMixedBoundary(){return this.layers.some(l=>l.visible&&l.role!=='detail'&&l.strokes.some(s=>s.mode==='crayon'));}
+ hasSoftBoundary(){return this.layers.some(l=>l.visible&&(l.role==='detail'?l.softBoundary&&l.strokes.length:l.strokes.some(s=>s.mode==='crayon')));}
+ drawHardBoundaries(ctx){
+  let scratch=null,e=null;
+  try{for(const l of this.layers){if(!l.visible||l.role==='detail')continue;
+   if(!l.strokes.some(s=>s.mode==='crayon')){ctx.drawImage(this.engines.get(l.id).canvas,0,0);continue;}
+   if(!scratch){scratch=this.makeCanvas();scratch.width=this.w;scratch.height=this.h;e=new TraceEngine(scratch);}
+   e.history=l.strokes.filter(s=>s.mode!=='crayon');e.replay();ctx.drawImage(scratch,0,0);
+  }}finally{if(scratch)scratch.width=scratch.height=1;}
+ }
  // Replay continuous paths into an independent transparent mask, respecting each layer's erasures.
  softMaskCanvas(){const canvas=this.makeCanvas();canvas.width=this.w;canvas.height=this.h;const ctx=canvas.getContext('2d');const scratch=this.makeCanvas();scratch.width=this.w;scratch.height=this.h;const e=new TraceEngine(scratch);
-  for(const l of this.layers){if(!l.visible||l.role!=='detail'||!l.softBoundary)continue;
-   e.history=l.strokes.map(s=>s.mode==='eraser'?s:{...s,mode:'pen',color:'#000000',width:Math.max(2,Math.min(4,s.width*.5))});e.replay();ctx.drawImage(scratch,0,0);
+  for(const l of this.layers){if(!l.visible)continue;const detail=l.role==='detail';
+   if(detail?!l.softBoundary:!l.strokes.some(s=>s.mode==='crayon'))continue;
+   e.history=l.strokes.filter(s=>detail||s.mode==='crayon'||s.mode==='eraser').map(s=>s.mode==='eraser'?s:{...s,mode:'pen',color:'#000000',width:Math.max(2,Math.min(4,s.width*.5))});e.replay();ctx.drawImage(scratch,0,0);
   }
   scratch.width=scratch.height=1;return canvas;
  }
