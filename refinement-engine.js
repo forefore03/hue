@@ -1,5 +1,5 @@
-import {ColoringEngine} from './engine.js?v=1.4.0';
-import {TraceEngine} from './trace-engine.js?v=1.4.0';
+import {ColoringEngine} from './engine.js?v=1.4.1';
+import {TraceEngine} from './trace-engine.js?v=1.4.1';
 
 const pack=(d,i)=>(d[i]|d[i+1]<<8|d[i+2]<<16|d[i+3]<<24)>>>0;
 const unpack=(d,i,v)=>{d[i]=v&255;d[i+1]=v>>>8&255;d[i+2]=v>>>16&255;d[i+3]=v>>>24;};
@@ -106,7 +106,7 @@ export class RefinementSession {
    const mask=new TraceEngine(canvas(this.w,this.h));
    for(let i=0;i<=this.active;i++){mask.history=this.passes[i].boundary.history.map(s=>({...s,color:'#000000'}));mask.replay();c.drawImage(mask.canvas,0,0);}
    mask.canvas.width=mask.canvas.height=1;
-   e.load(lines);e.analyze(165,0,this.base);e.layer.data.set(fill);e.effectData.data.set(fx);e.effects.getContext('2d').putImageData(e.effectData,0,0);lines.width=lines.height=1;
+   e.load(lines,null,null,1800);e.analyze(165,0,this.base);e.layer.data.set(fill);e.effectData.data.set(fx);e.effects.getContext('2d').putImageData(e.effectData,0,0);lines.width=lines.height=1;
    e.canvas.width=e.canvas.height=e.source.width=e.source.height=1;pass.fill=pass.effects=null;pass.dirty=false;
   }
   // Transparent RGB values are sampling aids, not visible marks.

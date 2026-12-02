@@ -7,9 +7,9 @@ export class ColoringEngine {
     this.effects=document.createElement('canvas');
     this.colors=new Map(); this.history=[];this.redoHistory=[];this.referencePixels=null;this.pendingCuts=new Set();
   }
-  load(image,displayImage=null,softImage=null) {
+  load(image,displayImage=null,softImage=null,maxSide=1600) {
     this.referencePixels=null;this.displayGray=null;this.softBoundaryMask=null;
-    const scale=Math.min(1,1800/Math.max(image.naturalWidth||image.width,image.naturalHeight||image.height));
+    const scale=Math.min(1,Math.max(1,Math.min(1800,maxSide))/Math.max(image.naturalWidth||image.width,image.naturalHeight||image.height));
     const w=Math.max(1,Math.round((image.naturalWidth||image.width)*scale));
     const h=Math.max(1,Math.round((image.naturalHeight||image.height)*scale));
     for(const c of [this.canvas,this.source,this.paint,this.effects]) {c.width=w;c.height=h;}
@@ -507,7 +507,21 @@ export class ColoringEngine {
     else{this.flushStroke();if(s.before.size)this.record({type:'brush',before:s.before});}
     this.stroke=null;
   }
-  record(entry){this.history.push(entry);this.redoHistory.length=0;}
+  record(entry){this.history.push(entry);this.redoHistory.length=0;this.trimHistory();}
+  trimHistory(){
+    // Keep recent undo without retaining an unbounded collection of pixel maps.
+    const size=(v,seen=new Set())=>{
+      if(!v||typeof v!=='object'||seen.has(v))return 0;seen.add(v);
+      if(ArrayBuffer.isView(v))return v.byteLength;
+      if(v instanceof Map)return 64+v.size*64;
+      if(v instanceof Set)return 32+v.size*32;
+      return 32+Object.values(v).reduce((n,x)=>n+size(x,seen),0);
+    };
+    const budget=32*1024*1024;
+    let total=[...this.history,...this.redoHistory].reduce((n,v)=>n+size(v),0);
+    while(this.history.length>1&&(this.history.length>80||total>budget))total-=size(this.history.shift());
+    while(this.redoHistory.length>1&&(this.redoHistory.length>80||total>budget))total-=size(this.redoHistory.shift());
+  }
   sampleColor(x,y){
     if(!this.regionAt(x,y))return null;
     const i=(Math.floor(y)*this.w+Math.floor(x))*4,d=this.layer.data,e=this.effectData.data,a=e[i+3]/255;
@@ -538,7 +552,7 @@ export class ColoringEngine {
       if(last.color!=='#ffffff')this.colors.set(last.id,last.color);
       this.render();
     }else this.setColor(last.id,last.color,false);
-    this.redoHistory.push(last);return true;
+    this.redoHistory.push(last);this.trimHistory();return true;
   }
   redo(){
     if(this.stroke)return false;
@@ -559,7 +573,7 @@ export class ColoringEngine {
       }
       this.regionCount=last.oldCount+last.ids.length-1;delete last.groups;this.render();
     }else this.setColor(last.id,last.nextColor,false);
-    this.history.push(last);return true;
+    this.history.push(last);this.trimHistory();return true;
   }
   render(){
     this.paint.getContext('2d').putImageData(this.layer,0,0);

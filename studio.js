@@ -1,12 +1,14 @@
-import {RefinementSession} from './refinement-engine.js?v=1.4.0';
-import {ColoringEngine} from './engine.js?v=1.4.0';
-import {getProject,saveRefinement} from './storage.js?v=1.1.9';
-import {installTwoFingerUndo} from './gestures.js?v=1.4.0';
+import {SaveGuard} from './save-support.js?v=1.4.1';
+import {RefinementSession} from './refinement-engine.js?v=1.4.1';
+import {ColoringEngine} from './engine.js?v=1.4.1';
+import {getProject,saveRefinement} from './storage.js?v=1.1.10';
+import {installTwoFingerUndo} from './gestures.js?v=1.4.1';
 const $=id=>document.getElementById(id),stage=$('stage'),canvas=$('canvas'),ctx=canvas.getContext('2d'),view={x:0,y:0,scale:1,angle:0,base:1};
 let session=null,record=null,mode='draw',lineKind='boundary',lineErase=false,revision=0,saved=0,saving=null,saveTimer=null,active=null,gesture=null,busy=false;
 const touches=new Map(),presets={draw:{size:20,power:100},fill:{size:40,power:80},gradient:{size:40,power:80},photo:{size:40,power:80},solid:{size:35,power:90},air:{size:60,power:50},'shade-dark':{size:60,power:60},'shade-light':{size:60,power:60},fur:{size:45,power:80},pencil:{size:35,power:80},spray:{size:45,power:60},smudge:{size:50,power:75},eraser:{size:35,power:100},reset:{size:40,power:100}};
 let tool='draw',brushSize=20,brushPower=100;
 const modeColors={draw:'#58412e',paint:'#d48855'};
+const saveGuard=new SaveGuard({canvas:()=>canvas,retry:()=>saveAll(),context:()=>({screen:'refinement',width:session?.w||0,height:session?.h||0})});
 const ready=()=>!!session&&!busy&&!$('tutorial-dialog').open;
 const note=t=>$('status').textContent=t;
 function render(){if(session){session.draw(canvas);syncUndo();}}
@@ -21,9 +23,9 @@ async function persist(){
  if(active||session.drawing||session.current.painter.stroke)return false;
  if(saving){const ok=await saving;if(!ok)return false;return revision===saved?true:persist();}
  if(revision===saved)return true;
- const rev=revision,now=Math.max(Date.now(),(Number(record.updated)||0)+1),next={...record,updated:now,refinement:session.snapshot()};
+ const rev=revision,now=Math.max(Date.now(),(Number(record.updated)||0)+1);let next;try{next={...record,updated:now,refinement:session.snapshot()};}catch(e){saveGuard.failed(e,'snapshot');return false;}
  $('save-state').classList.remove('error');$('save-state').textContent='저장 중…';
- saving=(async()=>{try{const result=await saveRefinement(next,record.updated);record={...result,snapshot:session.base,refinement:undefined};saved=rev;$('save-state').textContent=revision===saved?'저장 완료':'저장 대기';return true;}catch(e){console.error(e);$('save-state').classList.add('error');$('save-state').textContent='저장 실패 · 다시 시도';note(e.message||'저장하지 못했습니다. 이 화면을 닫지 마세요.');return false;}finally{saving=null;}})();
+ saving=(async()=>{try{const result=await saveRefinement(next,record.updated);record={...result,snapshot:session.base,refinement:undefined};saved=rev;if(revision===saved)saveGuard.saved();$('save-state').textContent=revision===saved?'저장 완료':'저장 대기';return true;}catch(e){console.error(e);$('save-state').classList.add('error');$('save-state').textContent='저장 실패 · 다시 시도';note(e.message||'저장하지 못했습니다. 이 화면을 닫지 마세요.');saveGuard.failed(e);return false;}finally{saving=null;}})();
  return saving;
 }
 async function saveAll(){if(active)return false;let ok=await persist();while(ok&&revision!==saved)ok=await persist();return ok;}

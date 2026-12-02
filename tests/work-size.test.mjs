@@ -1,0 +1,12 @@
+import {createRequire} from 'node:module';import assert from 'node:assert/strict';
+const require=createRequire(import.meta.url),{createCanvas}=require('@napi-rs/canvas');
+globalThis.document={createElement(){return createCanvas(1,1);}};
+const {ColoringEngine}=await import('../engine.js?v=1.4.1');
+const input=createCanvas(1700,80),c=input.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,1700,80);const original=input.toBuffer('image/png');
+const fresh=new ColoringEngine(createCanvas(1,1));fresh.load(input);assert.equal(fresh.w,1600);assert.equal(input.width,1700);assert.deepEqual(input.toBuffer('image/png'),original);
+const old=new ColoringEngine(createCanvas(1,1));old.load(input,null,null,1800);old.analyze();assert.equal(old.w,1700);
+const restored=new ColoringEngine(createCanvas(1,1));restored.restore(old.snapshot());assert.equal(restored.w,1700,'existing project is not resized');
+const {RefinementSession}=await import('../refinement-engine.js');const legacyRefinement=new RefinementSession(old.snapshot());assert.equal(legacyRefinement.painter().w,1700,'existing refinement keeps its original dimensions');
+for(let i=0;i<110;i++)fresh.record({type:'brush',before:new Map([[i,i]])});assert.equal(fresh.history.length,80);
+const latest=fresh.history.at(-1);fresh.record({type:'brush',before:new Map(Array.from({length:300000},(_,i)=>[i,i]))});fresh.record({type:'brush',before:new Map(Array.from({length:300000},(_,i)=>[i,i]))});assert.equal(fresh.history.length,1,'history memory estimate evicts oldest first');assert.notEqual(fresh.history[0],latest);
+console.log('PASS: new work uses max 1600, input canvas unchanged, existing 1700 project remains 1700, 80-action history cap, memory-budget pruning preserves most recent action.');

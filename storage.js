@@ -1,28 +1,24 @@
 // Local-only project storage. A single transaction stores content, list entry and last-opened ID.
-const DB='hue-projects',VERSION=2;
-let opening;
-function open(){
- if(!opening)opening=new Promise((resolve,reject)=>{
-  const r=indexedDB.open(DB,VERSION);
- r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains('projects'))db.createObjectStore('projects',{keyPath:'id'});if(!db.objectStoreNames.contains('index'))db.createObjectStore('index',{keyPath:'id'});if(!db.objectStoreNames.contains('meta'))db.createObjectStore('meta');};
-  r.onsuccess=()=>{const db=r.result;db.onversionchange=()=>{db.close();opening=null;};resolve(db);};
-  r.onerror=()=>reject(r.error);
- }).catch(e=>{opening=null;throw e;});
- return opening;
-}
+import {createStorageConnection,transactionDone} from './save-support.js?v=1.4.1';
+const connection=createStorageConnection('hue-projects',2,db=>{
+ if(!db.objectStoreNames.contains('projects'))db.createObjectStore('projects',{keyPath:'id'});
+ if(!db.objectStoreNames.contains('index'))db.createObjectStore('index',{keyPath:'id'});
+ if(!db.objectStoreNames.contains('meta'))db.createObjectStore('meta');
+});
+const open=()=>connection.get();
 function request(r){return new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
-function complete(tx){return new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('Storage aborted'));});}
-export async function saveProject(p){
- const db=await open(),tx=db.transaction(['projects','index','meta'],'readwrite'),done=complete(tx);
+const complete=transactionDone;
+export async function saveProject(p){return connection.run(async db=>{
+ const tx=db.transaction(['projects','index','meta'],'readwrite'),done=complete(tx);
  let failure=null;const r=tx.objectStore('projects').get(p.id);
- r.onsuccess=()=>{
+ r.onsuccess=()=>{try{
   if(r.result?.refinement&&!p.refinement){failure=Error('이 작품은 이어 그리기 화면에서 수정 중입니다. 새 화면에서 다시 열어 주세요.');tx.abort();return;}
   tx.objectStore('projects').put(p);
   tx.objectStore('index').put({id:p.id,name:p.name,updated:p.updated,w:p.snapshot.w,h:p.snapshot.h});
   tx.objectStore('meta').put(p.id,'active');tx.objectStore('meta').put(true,'initialized');
- };
+ }catch(e){failure=e;tx.abort();}};
  try{await done;}catch(e){throw failure||e;}
-}
+});}
 export async function getProject(id){const db=await open();return request(db.transaction('projects').objectStore('projects').get(id));}
 export async function getActive(){const db=await open();const id=await request(db.transaction('meta').objectStore('meta').get('active'));return id?getProject(id):null;}
 export async function listProjects(){const db=await open();const rows=await request(db.transaction('index').objectStore('index').getAll());return rows.sort((a,b)=>b.updated-a.updated);}
@@ -57,11 +53,11 @@ export async function finishTraceTransfer(id){
 
 // A refinement stays in the same gallery row. Compare and write within one
 // transaction so an old tab cannot silently replace a newer revision.
-export async function saveRefinement(p,expectedUpdated){
- const db=await open(),tx=db.transaction(['projects','index','meta'],'readwrite'),done=complete(tx);
+export async function saveRefinement(p,expectedUpdated){return connection.run(async db=>{
+ const tx=db.transaction(['projects','index','meta'],'readwrite'),done=complete(tx);
  let failure=null,result=null;
  const r=tx.objectStore('projects').get(p.id);
- r.onsuccess=()=>{
+ r.onsuccess=()=>{try{
   const current=r.result;
   if(!current){failure=Error('원래 작품이 없습니다. 저장하지 않고 화면을 유지합니다.');tx.abort();return;}
   if(current.updated!==expectedUpdated){failure=Error('다른 화면에서 작품이 변경됐습니다. 덮어쓰지 않았습니다.');tx.abort();return;}
@@ -69,7 +65,7 @@ export async function saveRefinement(p,expectedUpdated){
   tx.objectStore('projects').put(result);
   tx.objectStore('index').put({id:result.id,name:result.name,updated:result.updated,w:result.snapshot.w,h:result.snapshot.h});
   tx.objectStore('meta').put(result.id,'active');
- };
+ }catch(e){failure=e;tx.abort();}};
  try{await done;}catch(e){throw failure||e;}return result;
-}
+});}
 
