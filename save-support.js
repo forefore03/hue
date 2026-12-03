@@ -36,7 +36,7 @@ export class SaveGuard{
  }
  saved(){if(this.panel)this.panel.hidden=true;}
  failed(error,phase='write'){
-  this.diagnostic={time:new Date().toISOString(),app:'1.4.1',phase,...storageFailure(error),...this.context()};
+  this.diagnostic={time:new Date().toISOString(),app:'1.5.0',phase,...storageFailure(error),...this.context()};
   try{localStorage.setItem('hue.lastSaveError',JSON.stringify(this.diagnostic));}catch{}
   if(!this.panel)this.build();
   const name=this.diagnostic.name,msg=this.diagnostic.message;
@@ -66,3 +66,4 @@ export class SaveGuard{
   }catch(e){if(this.temporary&&c){c.width=c.height=1;}this.message.textContent='PNG를 만들지 못했습니다. 지금 화면을 캡처해 보관하고 창을 유지해 주세요.';}
  }
 }
+
