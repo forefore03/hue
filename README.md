@@ -53,3 +53,11 @@ iPad·iPhone에서는 Safari로 앱을 열고 공유 버튼 → 홈 화면에 �
 ### 한 잔의 커피처럼
 
 완벽한 그림을 그릴 필요는 없습니다. 마음에 드는 도안에 오늘의 기분을 색으로 담아보세요. Color your moments.
+
+
+
+## v1.5.0 UX polishing
+
+Shared workspace controls, a shared coloring-tool picker and PNG/share preview, and a read-only unified Gallery. Existing editable artwork stays in the original databases. See [UX_POLISHING.md](./UX_POLISHING.md) for scope, mapping, validation and device checks.
+
+New compositor test: `node tests/gallery-renderer.test.mjs` (requires `@napi-rs/canvas`; uses the bundled workspace Canvas runtime when available). No package is needed to run the browser app.

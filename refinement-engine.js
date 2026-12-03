@@ -1,5 +1,5 @@
 import {ColoringEngine} from './engine.js?v=1.4.1';
-import {TraceEngine} from './trace-engine.js?v=1.4.1';
+import {TraceEngine} from './trace-engine.js?v=1.4.2';
 
 const pack=(d,i)=>(d[i]|d[i+1]<<8|d[i+2]<<16|d[i+3]<<24)>>>0;
 const unpack=(d,i,v)=>{d[i]=v&255;d[i+1]=v>>>8&255;d[i+2]=v>>>16&255;d[i+3]=v>>>24;};
@@ -158,3 +158,4 @@ export class RefinementSession {
   return {version:1,w:this.w,h:this.h,active:this.active,passes:this.passes.map(p=>({lines:p.lines.slice(),fill:copyPlane(p.painter.layer?.data||p.fill),effects:copyPlane(p.painter.effectData?.data||p.effects)}))};
  }
 }
+

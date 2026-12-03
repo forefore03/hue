@@ -1,3 +1,6 @@
+import {mountWorkspace,showExport,remember} from './workspace-ui.js?v=1.5.0';
+import {createPaintTools} from './paint-tools.js?v=1.5.0';
+let paintTools=null,workspaceShell=null;
 import {SaveGuard} from './save-support.js?v=1.4.1';
 import {RefinementSession} from './refinement-engine.js?v=1.4.1';
 import {ColoringEngine} from './engine.js?v=1.4.1';
@@ -25,7 +28,7 @@ async function persist(){
  if(revision===saved)return true;
  const rev=revision,now=Math.max(Date.now(),(Number(record.updated)||0)+1);let next;try{next={...record,updated:now,refinement:session.snapshot()};}catch(e){saveGuard.failed(e,'snapshot');return false;}
  $('save-state').classList.remove('error');$('save-state').textContent='저장 중…';
- saving=(async()=>{try{const result=await saveRefinement(next,record.updated);record={...result,snapshot:session.base,refinement:undefined};saved=rev;if(revision===saved)saveGuard.saved();$('save-state').textContent=revision===saved?'저장 완료':'저장 대기';return true;}catch(e){console.error(e);$('save-state').classList.add('error');$('save-state').textContent='저장 실패 · 다시 시도';note(e.message||'저장하지 못했습니다. 이 화면을 닫지 마세요.');saveGuard.failed(e);return false;}finally{saving=null;}})();
+ saving=(async()=>{try{const result=await saveRefinement(next,record.updated);record={...result,snapshot:session.base,refinement:undefined};remember('color',record.id);workspaceShell?.refresh();saved=rev;if(revision===saved)saveGuard.saved();$('save-state').textContent=revision===saved?'저장 완료':'저장 대기';return true;}catch(e){console.error(e);$('save-state').classList.add('error');$('save-state').textContent='저장 실패 · 다시 시도';note(e.message||'저장하지 못했습니다. 이 화면을 닫지 마세요.');saveGuard.failed(e);return false;}finally{saving=null;}})();
  return saving;
 }
 async function saveAll(){if(active)return false;let ok=await persist();while(ok&&revision!==saved)ok=await persist();return ok;}
@@ -47,7 +50,7 @@ function syncMode(){
 function changeTool(){
  presets[tool]={size:brushSize,power:brushPower};tool=mode==='draw'?'draw':$('brush').value;({size:brushSize,power:brushPower}=presets[tool]);syncMode();
 }
-function syncAdjust(){
+function syncAdjust(){paintTools?.refresh();
  $('size').value=brushSize;$('power').value=brushPower;$('size-value').textContent=brushSize;$('power-value').textContent=brushPower+'%';
  $('tool-hint').textContent=mode==='draw'?'선 지우기는 이번 덧그림에만 적용됩니다.':'크기와 강도에 따른 샘플입니다. 색은 각 칸 안에 머뭅니다.';
  drawSample();
@@ -136,7 +139,7 @@ function tutorialClosed(){try{localStorage.setItem(tutorialSeen,'seen');}catch{}
 $('help').onclick=showTutorial;
 $('tutorial-close').onclick=()=>{const dialog=$('tutorial-dialog');if(typeof dialog.close==='function')dialog.close();else{dialog.open=false;tutorialClosed();}};
 $('tutorial-dialog').addEventListener('close',tutorialClosed);
-$('home').onclick=async()=>{if(!ready()||active)return;busy=true;if(await saveAll())location.href='./?gallery=1';else busy=false;};
+$('home').onclick=async()=>{if(!ready()||active)return;busy=true;if(await saveAll())location.href='./';else busy=false;};
 $('export').onclick=async()=>{if(!ready()||active)return;await saveAll();canvas.toBlob(blob=>{if(!blob)return;const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=record.name.replace(/[\\/:*?"<>|]/g,'_')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);},'image/png');};
 window.addEventListener('beforeunload',e=>{if(revision!==saved||saving){e.preventDefault();e.returnValue='';}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){cancelMark();touches.clear();gesture=null;void persist();}});
@@ -149,9 +152,14 @@ async function open(){
   const alreadyRefined=!!record.refinement;
   session=new RefinementSession(record.snapshot,record.refinement||null);record={...record,refinement:undefined};
   if(record.referencePhoto instanceof Blob){const u=URL.createObjectURL(record.referencePhoto);try{const im=new Image();im.src=u;await im.decode();const c=document.createElement('canvas');c.width=session.w;c.height=session.h;c.getContext('2d').drawImage(im,0,0,c.width,c.height);session.referencePixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;$('brush').querySelector('[value=photo]').hidden=false;c.width=c.height=1;}catch(e){console.error(e);}finally{URL.revokeObjectURL(u);}}
-  canvas.width=session.w;canvas.height=session.h;canvas.hidden=false;$('empty').hidden=true;syncPass();syncMode();render();fit();
-  if(!alreadyRefined)changed();
+  remember('color',record.id);workspaceShell?.refresh();canvas.width=session.w;canvas.height=session.h;canvas.hidden=false;$('empty').hidden=true;syncPass();syncMode();render();fit();
+  if(!alreadyRefined)changed();else $('save-state').textContent='저장 완료';
   let seen=false;try{seen=localStorage.getItem(tutorialSeen)==='seen';}catch{}if(!seen)showTutorial();
  }catch(e){console.error(e);session=null;$('empty').textContent=e.message;for(const b of document.querySelectorAll('button'))b.disabled=true;$('home').disabled=false;$('home').onclick=()=>{location.href='./';};}
 }
 void open();if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(console.error);
+
+
+paintTools=createPaintTools({get:()=>({kind:$('brush').value,color:$('color').value,end:$('end-color').value,size:brushSize,power:brushPower,photo:!!session?.referencePixels}),setKind:k=>{if(active||!session)return;$('brush').value=k;changeTool();},setColor:c=>{$('color').value=c;modeColors[mode]=c;drawSample();},setEnd:c=>{$('end-color').value=c;},setValue:(k,v)=>{if(k==='size')brushSize=v;else brushPower=v;syncAdjust();}});
+const paintLaunch=document.createElement('button');paintLaunch.textContent='채색 도구';paintLaunch.onclick=()=>{if(ready()&&!active)paintTools.open();};$('brush').after(paintLaunch);$('brush').style.display='none';const oldSync=syncMode;syncMode=function(){oldSync();const toolName=$('brush').selectedOptions?.[0]?.textContent||'채색 도구';paintLaunch.textContent='채색 도구 · '+toolName;paintLaunch.hidden=mode!=='paint';$('adjust').hidden=mode==='paint';workspaceShell?.refresh();};paintLaunch.hidden=mode!=='paint';
+workspaceShell=mountWorkspace({phase:'Refining',title:()=>record?.name||'',onGallery:async()=>{if(!ready()||active)return;busy=true;if(await saveAll())location.href='./gallery.html';else busy=false;},onExport:()=>{if(ready()&&!active){void showExport(canvas,record.name);void saveAll();}}});
